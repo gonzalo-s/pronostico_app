@@ -23,7 +23,8 @@ export function VersionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void check()
-    const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void check() }, 5 * 60_000)
+    // Cada 30 min: solo sirve para avisar de una versión nueva y cada chequeo es una función de Vercel por usuario.
+    const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void check() }, 30 * 60_000)
     const onVisible = () => { if (document.visibilityState === 'visible') void check() }
     const onOnline = () => { void check() }
     document.addEventListener('visibilitychange', onVisible)
