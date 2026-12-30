@@ -4,11 +4,12 @@ import { useState } from 'react'
 import { Banner } from '@/components/ui/Banner'
 import { Segmented } from '@/components/ui/Segmented'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { StaleBanner } from '@/components/ui/StaleBanner'
 import { ApiError } from '@/lib/api'
 import { formatDateTime, formatHeight, isStale } from '@/lib/format'
 import { RANGES, type HistoryRange } from '@/lib/history'
 import { useOnline } from '@/lib/useOnline'
-import { errorMessage } from '@/features/weather/errorMessage'
+import { errorMessage, refreshErrorMessage } from '@/features/weather/errorMessage'
 import { trendInfo } from '@/lib/tides'
 import { RiverSection } from '@/features/river/RiverSection'
 import { TideChart } from './TideChart'
@@ -32,7 +33,7 @@ export function TidesScreen() {
         <>
           {heightsQ.isError && (
             <Banner tone="warn" onRetry={() => void heightsQ.refetch()}>
-              {errorMessage(heightsQ.error)}. Mostrando los últimos datos guardados.
+              {refreshErrorMessage(heightsQ.error)}. Mostrando los últimos datos guardados.
             </Banner>
           )}
           <TideChart readings={heightsQ.data.data} range={range} />
@@ -104,7 +105,12 @@ export function TidesScreen() {
         <h2 id="tide-now-title" className="card__title">Marea ahora</h2>
         {current ? (
           <>
-            {isStale(current.updated_at, now) && <Banner tone="warn">Datos desactualizados</Banner>}
+            {currentQ.isError && (
+              <Banner tone="warn" onRetry={() => void currentQ.refetch()}>
+                {refreshErrorMessage(currentQ.error)}. Mostrando los últimos datos guardados.
+              </Banner>
+            )}
+            {isStale(current.updated_at, now) && <StaleBanner updatedAt={current.updated_at!} />}
             <p className="current__temp">{formatHeight(current.height_m)}</p>
             {trend && <p className="tide-trend"><span aria-hidden="true">{trend.arrow}</span> {trend.text}</p>}
             <p className="muted">Última lectura: {formatDateTime(current.at)}</p>

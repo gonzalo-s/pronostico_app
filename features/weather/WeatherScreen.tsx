@@ -4,13 +4,14 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Banner } from '@/components/ui/Banner'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { StaleBanner } from '@/components/ui/StaleBanner'
 import { ApiError } from '@/lib/api'
 import { formatDateTime, isStale, todayArt } from '@/lib/format'
 import { useOnline } from '@/lib/useOnline'
 import { CurrentCard } from './CurrentCard'
 import { ForecastDays } from './ForecastDays'
 import { StationBar } from './StationBar'
-import { errorMessage } from './errorMessage'
+import { errorMessage, refreshErrorMessage } from './errorMessage'
 import { useActiveStation, useCurrent, useForecast } from './hooks'
 
 function renderQuery<T>(q: UseQueryResult<T, Error>, height: number, render: (data: T) => ReactNode): ReactNode {
@@ -19,7 +20,7 @@ function renderQuery<T>(q: UseQueryResult<T, Error>, height: number, render: (da
       <>
         {q.isError && (
           <Banner tone="warn" onRetry={() => void q.refetch()}>
-            {errorMessage(q.error)}. Mostrando los últimos datos guardados.
+            {refreshErrorMessage(q.error)}. Mostrando los últimos datos guardados.
           </Banner>
         )}
         {render(q.data)}
@@ -69,13 +70,13 @@ export function WeatherScreen() {
         <>
           {renderQuery(currentQ, 220, (data) => (
             <>
-              {isStale(data.meta.updated_at, now) && <Banner tone="warn">Datos desactualizados</Banner>}
+              {isStale(data.meta.updated_at, now) && <StaleBanner updatedAt={data.meta.updated_at!} />}
               <CurrentCard current={data.data} />
             </>
           ))}
           {renderQuery(forecastQ, 260, (data) => (
             <>
-              {isStale(data.meta.updated_at, now) && <Banner tone="warn">Datos desactualizados</Banner>}
+              {isStale(data.meta.updated_at, now) && <StaleBanner updatedAt={data.meta.updated_at!} />}
               <ForecastDays days={data.data.days} steps={data.data.steps} today={todayArt(now)} />
             </>
           ))}
