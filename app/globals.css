@@ -89,7 +89,7 @@ button { font: inherit; color: inherit; }
 
 .bottomnav { flex: none; position: sticky; bottom: 0; display: flex; justify-content: space-around; padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
   background: var(--card); border-top: 1px solid var(--border); }
-.bottomnav a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; color: var(--muted); text-decoration: none; }
+.bottomnav a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 5px; color: var(--muted); text-decoration: none; font-size: 0.875rem; }
 .bottomnav a[aria-current='page'] { color: var(--accent); font-weight: 600; }
 
 .segmented { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
@@ -155,3 +155,6 @@ button { font: inherit; color: inherit; }
 .station-distance { margin: -8px 0 0; }
 .chart__grid { stroke: var(--border); stroke-width: 1; }
 .chart__tick { fill: var(--muted); font-size: 11px; }
+
+.update-banner { width: 100%; max-width: 480px; margin: 12px auto 0; padding: 0 16px; }
+.settings-button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 10px; background: none; color: var(--accent); cursor: pointer; }

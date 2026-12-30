@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
 import { Providers } from '@/components/Providers'
+import { VersionProvider } from '@/components/VersionProvider'
 import { ServiceWorkerRegister } from '@/components/ServiceWorkerRegister'
 import { BottomNav } from '@/components/ui/BottomNav'
 import './globals.css'
@@ -24,11 +25,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="es-AR">
       <body>
+        <VersionProvider>
         <Providers>
           <main className="app">{children}</main>
           <BottomNav />
         </Providers>
         <ServiceWorkerRegister />
+        </VersionProvider>
       </body>
     </html>
   )

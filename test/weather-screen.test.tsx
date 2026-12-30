@@ -64,6 +64,7 @@ describe('WeatherScreen', () => {
     mockFetch(routes({ [`stations/${defaultStation.id}/current`]: { body: stale } }))
     renderWithProviders(<WeatherScreen />)
     expect(await screen.findByText('Datos desactualizados')).toBeInTheDocument()
+    expect(screen.getByText(/hace más de 6 horas.*no informó por qué/)).toBeInTheDocument()
     expect(await screen.findByText('Próximos días')).toBeInTheDocument()
     expect(screen.getAllByText('Datos desactualizados')).toHaveLength(1)
   })
@@ -144,7 +145,7 @@ describe('WeatherScreen', () => {
     await act(async () => {
       await client.refetchQueries({ queryKey: ['current'] })
     })
-    expect(await screen.findByText(/Mostrando los últimos datos guardados/)).toBeInTheDocument()
+    expect(await screen.findByText(/El servicio de datos no está disponible.*Mostrando los últimos datos guardados/)).toBeInTheDocument()
     expect(screen.getByText('Ahora')).toBeInTheDocument()
     const calls = failing.mock.calls.length
     mockFetch(routes())

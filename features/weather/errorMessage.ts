@@ -10,6 +10,12 @@ export function errorMessage(err: unknown): string {
   return 'No se pudieron cargar los datos'
 }
 
+export function refreshErrorMessage(err: unknown): string {
+  if (err instanceof ApiError && err.kind === 'upstream') return 'El servicio de datos no está disponible'
+  if (err instanceof ApiError && err.kind === 'network') return 'No se pudo conectar con el servicio de datos'
+  return errorMessage(err)
+}
+
 export function geoErrorMessage(err: unknown): string {
   if (err instanceof GeoError) {
     return err.kind === 'denied'

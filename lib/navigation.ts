@@ -9,4 +9,5 @@ export const TABS: readonly Tab[] = [
   { href: '/history', label: 'Histórico' },
   { href: '/tides', label: 'Mareas' },
   { href: '/crecida', label: 'Crecida' },
+  { href: '/ajustes', label: 'Ajustes' },
 ]
