@@ -158,3 +158,5 @@ button { font: inherit; color: inherit; }
 
 .update-banner { width: 100%; max-width: 480px; margin: 12px auto 0; padding: 0 16px; }
 .settings-button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 10px; background: none; color: var(--accent); cursor: pointer; }
+
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
