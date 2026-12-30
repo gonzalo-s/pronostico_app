@@ -6,12 +6,31 @@ import { useRiverCurrent, useRiverForecast, useRiverStation } from '@/features/r
 import { useTideCurrent, useTideForecast } from '@/features/tides/hooks'
 import { useForecast, useStations } from '@/features/weather/hooks'
 import { EL_NINO, ZONE } from '@/lib/elnino'
-import { LEVEL_LABELS, evaluateFlood, type Level, type SignalState } from '@/lib/flood'
-import { formatDateTime } from '@/lib/format'
+import { LEVEL_LABELS, evaluateFlood, type Level, type Signal, type SignalState } from '@/lib/flood'
+import { formatAge, formatDateTime } from '@/lib/format'
 import { nearestTo } from '@/lib/stations'
 import { useUpstreamRivers } from './hooks'
 
 const STATE_TEXT: Record<SignalState, string> = { active: 'Activa', inactive: 'Sin señal', nodata: 'Sin datos' }
+
+// Qué fuente falta y desde cuándo: en una evaluación de crecida, un dato faltante tiene que verse
+function MissingSources({ signals, now }: { signals: Signal[]; now: Date }) {
+  const missing = signals.filter((s) => s.state === 'nodata')
+  if (missing.length === 0) return null
+  return (
+    <div role="status" className="banner banner--warn flood-missing">
+      <p><strong>Evaluación parcial.</strong> Sin datos recientes de:</p>
+      <ul>
+        {missing.map((s) => (
+          <li key={s.key}>
+            {s.title}
+            {s.lastAt ? `: última lectura del ${formatDateTime(s.lastAt)}, ${formatAge(s.lastAt, now)}` : ': sin lecturas'}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 export function FloodScreen() {
   const tideQ = useTideCurrent()
@@ -59,7 +78,7 @@ export function FloodScreen() {
           <>
             <p className="flood-level">{LEVEL_LABELS[level]}</p>
             <p>{result.reasons.length > 0 ? `Señales activas: ${result.reasons.join(', ')}.` : 'Sin señales de crecida.'}</p>
-            {result.partial && <p className="muted">Evaluación parcial: faltan datos de alguna fuente.</p>}
+            <MissingSources signals={result.signals} now={now} />
           </>
         )}
       </section>

@@ -6,7 +6,7 @@ import { Segmented } from '@/components/ui/Segmented'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { StaleBanner } from '@/components/ui/StaleBanner'
 import { ApiError } from '@/lib/api'
-import { formatDateTime, formatHeight, isStale } from '@/lib/format'
+import { formatAge, formatDateTime, formatHeight, isStale } from '@/lib/format'
 import { RANGES, type HistoryRange } from '@/lib/history'
 import { useOnline } from '@/lib/useOnline'
 import { errorMessage, refreshErrorMessage } from '@/features/weather/errorMessage'
@@ -86,6 +86,7 @@ export function TidesScreen() {
 
   const current = currentQ.data?.data
   const trend = current ? trendInfo(current.trend, current.change_m_per_hour) : null
+  const stale = current ? isStale(current.updated_at, now) : false
   const updatedAt = currentQ.data?.meta.updated_at ?? heightsQ.data?.meta.updated_at ?? null
 
   return (
@@ -110,9 +111,11 @@ export function TidesScreen() {
                 {refreshErrorMessage(currentQ.error)}. Mostrando los últimos datos guardados.
               </Banner>
             )}
-            {isStale(current.updated_at, now) && <StaleBanner updatedAt={current.updated_at!} />}
-            <p className="current__temp">{formatHeight(current.height_m)}</p>
-            {trend && <p className="tide-trend"><span aria-hidden="true">{trend.arrow}</span> {trend.text}</p>}
+            {stale && <StaleBanner updatedAt={current.updated_at!} />}
+            {/* Una lectura vieja no es "la marea ahora": se atenúa, se rotula y no se muestra la tendencia */}
+            {stale && <p className="muted">Última lectura conocida, {formatAge(current.at, now)}</p>}
+            <p className={stale ? 'current__temp current__temp--stale' : 'current__temp'}>{formatHeight(current.height_m)}</p>
+            {trend && !stale && <p className="tide-trend"><span aria-hidden="true">{trend.arrow}</span> {trend.text}</p>}
             <p className="muted">Última lectura: {formatDateTime(current.at)}</p>
           </>
         ) : currentQ.isError ? (

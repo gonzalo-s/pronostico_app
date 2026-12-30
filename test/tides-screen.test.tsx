@@ -135,4 +135,13 @@ describe('TidesScreen', () => {
     renderWithProviders(<TidesScreen />)
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron cargar los datos')
   })
+  it('lectura vieja: no la muestra como la marea de ahora', async () => {
+    const old = new Date(Date.now() - 30 * 24 * 3600_000).toISOString()
+    mockFetch(routes({ 'tides/stations/2/current': { body: { data: { ...currentData, at: old, updated_at: old }, meta } } }))
+    renderWithProviders(<TidesScreen />)
+    const now = screen.getByRole('region', { name: 'Marea ahora' })
+    expect(await within(now).findByText('Última lectura conocida, hace 30 días')).toBeInTheDocument()
+    expect(within(now).getByText('1,23 m')).toHaveClass('current__temp--stale')
+    expect(within(now).queryByText(/Subiendo/)).toBeNull()
+  })
 })

@@ -88,4 +88,22 @@ describe('FloodScreen', () => {
     expect(within(card).getByText('Sin datos recientes')).toBeInTheDocument()
     expect(within(card).queryByText('Normal')).toBeNull()
   })
+  it('fuente vieja: avisa en la tarjeta cuál falta y desde cuándo', async () => {
+    const smnId = nearestTo(smn, ZONE.lat, ZONE.lon)!.id
+    const old = ago(30 * 24)
+    mockFetch(
+      routes(smnId, {
+        'tides/stations/2/current': {
+          body: { data: { id: 2, name: 'San Fernando', at: old, height_m: 0.5, updated_at: old, trend: 'steady', change_m_per_hour: 0 }, meta },
+        },
+      }),
+    )
+    renderWithProviders(<FloodScreen />)
+    const card = await screen.findByRole('region', { name: 'Posible crecida' })
+    const notice = within(card).getByRole('status')
+    expect(notice).toHaveTextContent(/Evaluación parcial/)
+    expect(notice).toHaveTextContent(/Marea \(SHN\): última lectura del .+, hace 30 días/)
+    const evidence = screen.getByRole('region', { name: 'Evidencia' })
+    expect(within(evidence).getByText(/Última lectura del .+ \(hace 30 días\)/)).toBeInTheDocument()
+  })
 })

@@ -181,3 +181,32 @@ describe('evaluateFlood', () => {
     })
   })
 })
+
+describe('fuentes sin datos recientes', () => {
+  it('marea vieja: sin datos, con la fecha de la última lectura', () => {
+    const r = evaluateFlood(base({ tide: { current: tide(0.5, 30 * 24), events: null } }))
+    const s = r.signals.find((x) => x.key === 'tide')!
+    expect(s.state).toBe('nodata')
+    expect(s.lastAt).toBe(iso(-30 * 24))
+  })
+  it('río viejo: guarda la última lectura', () => {
+    const old = river({ at: iso(-20), updated_at: iso(-20) })
+    const s = evaluateFlood(base({ river: { current: old, forecast: null } })).signals.find((x) => x.key === 'river')!
+    expect(s.state).toBe('nodata')
+    expect(s.lastAt).toBe(iso(-20))
+  })
+  it('aguas arriba viejo: la lectura más reciente', () => {
+    const s = evaluateFlood(
+      base({ upstream: [{ name: 'Rosario', current: river({ at: iso(-50) }) }, { name: 'Zárate', current: river({ at: iso(-40) }) }] }),
+    ).signals.find((x) => x.key === 'upstream')!
+    expect(s.state).toBe('nodata')
+    expect(s.lastAt).toBe(iso(-40))
+  })
+  it('sin ninguna lectura: lastAt null', () => {
+    const s = evaluateFlood(base({ tide: { current: null, events: null } })).signals.find((x) => x.key === 'tide')!
+    expect(s.lastAt).toBeNull()
+  })
+  it('con datos: sin lastAt', () => {
+    expect(evaluateFlood(base()).signals.every((x) => x.lastAt === undefined)).toBe(true)
+  })
+})
