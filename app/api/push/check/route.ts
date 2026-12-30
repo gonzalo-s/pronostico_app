@@ -28,7 +28,7 @@ export async function GET(req: Request): Promise<Response> {
 
   try {
     const result = await runCheck({ store, send, gather: () => gatherFloodInput(get, Date.now()) })
-    console.log(`alertas: nivel ${result.previous} → ${result.level}, aviso ${result.alert ?? 'no'}, enviados ${result.sent}`)
+    console.log(`alertas: nivel ${result.previous} → ${result.level}, aviso ${result.alert ?? 'no'}, umbral ${result.threshold}, enviados ${result.sent}`)
     return reply(200, result)
   } catch (err) {
     console.error('alertas: falló el chequeo', err instanceof Error ? err.message : err)

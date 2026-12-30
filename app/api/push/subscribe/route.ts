@@ -1,3 +1,4 @@
+import { DEFAULT_PREFS, prefsSchema } from '@/lib/pushPrefs'
 import { isPushEndpoint, subscriptionSchema } from '@/lib/server/pushSubscription'
 import { redisStore } from '@/lib/server/pushStore'
 
@@ -17,14 +18,21 @@ async function readJson(req: Request): Promise<unknown> {
   }
 }
 
-/** Registra el teléfono para recibir alertas de crecida */
+/**
+ * Registra el teléfono o actualiza sus preferencias. Cuerpo: `{ subscription, prefs }`.
+ * También acepta solo la suscripción (versión anterior de la app): preferencias por defecto.
+ */
 export async function POST(req: Request): Promise<Response> {
   const store = redisStore()
   if (!store || !process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) return error(503, 'not_configured', 'Alertas no disponibles')
-  const parsed = subscriptionSchema.safeParse(await readJson(req))
-  if (!parsed.success) return error(400, 'bad_request', 'Suscripción inválida')
+  const body = await readJson(req)
+  const wrapped = body && typeof body === 'object' && 'subscription' in body
+  const sub = subscriptionSchema.safeParse(wrapped ? (body as { subscription: unknown }).subscription : body)
+  const prefs = wrapped ? prefsSchema.safeParse((body as { prefs?: unknown }).prefs) : { success: true as const, data: DEFAULT_PREFS }
+  if (!sub.success) return error(400, 'bad_request', 'Suscripción inválida')
+  if (!prefs.success) return error(400, 'bad_request', 'Preferencias inválidas')
   try {
-    if ((await store.add(parsed.data)) === 'full') return error(503, 'full', 'Cupo de alertas completo')
+    if ((await store.save({ sub: sub.data, prefs: prefs.data })) === 'full') return error(503, 'full', 'Cupo de alertas completo')
   } catch {
     console.error('alertas: no se pudo guardar la suscripción')
     return error(502, 'store_error', 'No se pudo guardar la suscripción')

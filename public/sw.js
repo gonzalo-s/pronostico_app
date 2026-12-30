@@ -81,7 +81,10 @@ self.addEventListener('fetch', (event) => {
   }
 })
 
-// Alertas de crecida (push): el servidor envía { title, body, url, tag }
+// Solo íconos propios del sitio
+const iconPath = (value, fallback) => (typeof value === 'string' && /^\/icons\/[\w-]+\.png$/.test(value) ? value : fallback)
+
+// Alertas de crecida (push): el servidor envía { title, body, url, tag, icon, badge }
 self.addEventListener('push', (event) => {
   let data = {}
   try {
@@ -94,8 +97,8 @@ self.addEventListener('push', (event) => {
       body: data.body || 'Abrí la app para ver el detalle.',
       tag: data.tag || 'crecida',
       renotify: true,
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
+      icon: iconPath(data.icon, '/icons/icon-192.png'),
+      badge: iconPath(data.badge, '/icons/badge-alert.png'),
       data: { url: typeof data.url === 'string' ? data.url : '/crecida' },
     }),
   )

@@ -27,11 +27,19 @@ export type Level = 0 | 1 | 2 | 3 | 4
 export type SignalKey = 'tide' | 'river' | 'wind' | 'rain' | 'upstream'
 export type SignalState = 'active' | 'inactive' | 'nodata'
 
+/** Qué aportó a una señal activa: una medición real o un pronóstico */
+export interface Evidence {
+  basis: 'medido' | 'previsto'
+  text: string
+}
+
 export interface Signal {
   key: SignalKey
   title: string
   state: SignalState
   lines: string[]
+  /** Solo en señales activas: lo medido y lo previsto que las activó (para el texto de las alertas) */
+  evidence?: Evidence[]
   /** Solo en 'nodata': hora de la última lectura conocida (vieja), o null si nunca hubo */
   lastAt?: string | null
 }
@@ -68,6 +76,9 @@ function noData(key: SignalKey, title: string, lastAt: string | null, now: numbe
   return { key, title, state: 'nodata', lines: [line], lastAt }
 }
 
+const joinNames = (names: string[]) =>
+  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`
+
 const isSE = (dir: number | null, kmh: number | null) =>
   dir !== null && kmh !== null && dir >= FLOOD.seSector[0] && dir <= FLOOD.seSector[1] && kmh >= FLOOD.seMinKmh
 
@@ -88,10 +99,12 @@ function evalTide({ now, tide }: FloodInput): Part {
     return { signal: noData('tide', 'Marea (SHN)', tide.current?.at ?? null, now), severity: 0, high: false }
   }
   const lines: string[] = []
+  const evidence: Evidence[] = []
   let effective = 0
   if (current) {
     effective = current.height_m
     lines.push(`Ahora ${formatHeight(current.height_m)} (lectura del ${formatDateTime(current.at)})`)
+    if (tideSeverity(current.height_m) >= 1) evidence.push({ basis: 'medido', text: `marea ${formatHeight(current.height_m)}` })
   } else {
     lines.push('Sin lectura reciente del mareógrafo')
   }
@@ -101,10 +114,16 @@ function evalTide({ now, tide }: FloodInput): Part {
     lines.push(
       `Pleamar prevista ${formatHeight(nextHigh.height_m)} el ${formatDateTime(nextHigh.at)}; con margen de prudencia (+${comma(FLOOD.forecastMarginM, 2)} m): ${formatHeight(padded)}`,
     )
+    if (tideSeverity(padded) >= 1) {
+      evidence.push({
+        basis: 'previsto',
+        text: `pleamar de ${formatHeight(nextHigh.height_m)} el ${formatDateTime(nextHigh.at)} (${formatHeight(padded)} con margen)`,
+      })
+    }
   }
   const severity = tideSeverity(effective)
   return {
-    signal: { key: 'tide', title: 'Marea (SHN)', state: severity >= 1 ? 'active' : 'inactive', lines },
+    signal: { key: 'tide', title: 'Marea (SHN)', state: severity >= 1 ? 'active' : 'inactive', lines, evidence: severity >= 1 ? evidence : [] },
     severity,
     high: effective >= FLOOD.tideHigh,
   }
@@ -117,6 +136,7 @@ function evalRiver({ now, river }: FloodInput): Part {
     return { signal: noData('river', 'Río en San Fernando (INA)', river.current?.at ?? null, now), severity: 0, high: false }
   }
   const lines: string[] = []
+  const evidence: Evidence[] = []
   let severity = 0
   let high = false
   if (current) {
@@ -124,9 +144,11 @@ function evalRiver({ now, river }: FloodInput): Part {
     if (current.official_level === 'evacuation') {
       severity = 3
       lines.push('Sobre el nivel de evacuación')
+      evidence.push({ basis: 'medido', text: `río ${formatHeight(current.height_m)}, sobre el nivel de evacuación` })
     } else if (current.official_level === 'alert') {
       severity = 2
       lines.push('Sobre el nivel de alerta')
+      evidence.push({ basis: 'medido', text: `río ${formatHeight(current.height_m)}, sobre el nivel de alerta` })
     }
     const band = bandText(current.level_band)
     if (band) lines.push(band)
@@ -139,11 +161,21 @@ function evalRiver({ now, river }: FloodInput): Part {
     const evac = fc.levels?.evacuation_m ?? null
     if (peak) {
       lines.push(`Banda alta del pronóstico: hasta ${formatHeight(peak.p95_m)} el ${formatDateTime(peak.at)}`)
-      if (evac !== null && peak.p95_m >= evac) severity = Math.max(severity, 2)
-      else if (alert !== null && peak.p95_m >= alert) severity = Math.max(severity, 1)
+      const forecastSeverity = evac !== null && peak.p95_m >= evac ? 2 : alert !== null && peak.p95_m >= alert ? 1 : 0
+      severity = Math.max(severity, forecastSeverity)
+      if (forecastSeverity >= 1) {
+        evidence.push({
+          basis: 'previsto',
+          text: `río hasta ${formatHeight(peak.p95_m)} el ${formatDateTime(peak.at)} (banda alta del modelo)`,
+        })
+      }
     }
   }
-  return { signal: { key: 'river', title: 'Río en San Fernando (INA)', state: severity >= 1 ? 'active' : 'inactive', lines }, severity, high: high || severity >= 1 }
+  return {
+    signal: { key: 'river', title: 'Río en San Fernando (INA)', state: severity >= 1 ? 'active' : 'inactive', lines, evidence },
+    severity,
+    high: high || severity >= 1,
+  }
 }
 
 function evalWind({ now, wind }: FloodInput): Signal {
@@ -185,8 +217,11 @@ function evalWind({ now, wind }: FloodInput): Signal {
         : 'Previsto: sin viento del SE relevante en las próximas 48 h',
     )
   }
-  const active = observedH >= FLOOD.seObservedHours || forecastH >= FLOOD.seForecastHours
-  return { key: 'wind', title: 'Sudestada (viento del SE)', state: active ? 'active' : 'inactive', lines }
+  const evidence: Evidence[] = []
+  if (observedH >= FLOOD.seObservedHours) evidence.push({ basis: 'medido', text: `sudestada hace ${observedH} h` })
+  if (forecastH >= FLOOD.seForecastHours) evidence.push({ basis: 'previsto', text: `${forecastH} h de viento del SE en 48 h` })
+  const active = evidence.length > 0
+  return { key: 'wind', title: 'Sudestada (viento del SE)', state: active ? 'active' : 'inactive', lines, evidence }
 }
 
 function evalRain({ now, wind }: FloodInput): Signal {
@@ -201,10 +236,17 @@ function evalRain({ now, wind }: FloodInput): Signal {
       .reduce((acc, s) => acc + (s.precip_mm ?? 0), 0)
   const d1 = sum(24)
   const d3 = sum(72)
+  const evidence: Evidence[] =
+    d1 >= FLOOD.rain24Mm
+      ? [{ basis: 'previsto', text: `${comma(d1)} mm de lluvia en 24 h` }]
+      : d3 >= FLOOD.rain72Mm
+        ? [{ basis: 'previsto', text: `${comma(d3)} mm de lluvia en 72 h` }]
+        : []
   return {
     key: 'rain',
     title: 'Lluvia',
-    state: d1 >= FLOOD.rain24Mm || d3 >= FLOOD.rain72Mm ? 'active' : 'inactive',
+    state: evidence.length > 0 ? 'active' : 'inactive',
+    evidence,
     lines: [`Prevista: ${comma(d1)} mm en 24 h y ${comma(d3)} mm en 72 h`, 'No hay lluvia observada: el pronóstico puede subestimarla'],
   }
 }
@@ -225,8 +267,12 @@ function evalUpstream({ now, upstream }: FloodInput): Signal {
     const change = c === null ? '' : ` · ${c > 0 ? '+' : c < 0 ? '−' : ''}${comma(Math.abs(c), 2)} m en 24 h`
     return `${u.name}: ${formatHeight(u.current.height_m)}, ${txt}${change}`
   })
-  const active = rows.some((u) => u.current.level_band === 'above_p90' || u.current.level_band === 'above_p99')
-  return { key: 'upstream', title: 'Paraná aguas arriba (INA)', state: active ? 'active' : 'inactive', lines }
+  const highNames = rows
+    .filter((u) => u.current.level_band === 'above_p90' || u.current.level_band === 'above_p99')
+    .map((u) => u.name)
+  const active = highNames.length > 0
+  const evidence: Evidence[] = active ? [{ basis: 'medido', text: `Paraná alto en ${joinNames(highNames)}` }] : []
+  return { key: 'upstream', title: 'Paraná aguas arriba (INA)', state: active ? 'active' : 'inactive', lines, evidence }
 }
 
 export function evaluateFlood(input: FloodInput): FloodResult {

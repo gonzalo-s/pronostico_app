@@ -176,3 +176,13 @@ button { font: inherit; color: inherit; }
 .settings-button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 10px; background: none; color: var(--accent); cursor: pointer; }
 
 .share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.push-prefs { display: grid; gap: 12px; margin: 0 0 12px; padding: 12px 0 0; border: 0; border-top: 1px solid var(--border); }
+.push-prefs__option { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; cursor: pointer; }
+.push-prefs__option input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); }
+.push-prefs__hint { display: block; }
+.push-prefs__threshold { display: grid; gap: 8px; margin-left: 32px; }
+.push-prefs__threshold p { margin: 0; }
+.push-prefs__height { display: grid; gap: 4px; }
+.push-prefs__height input { max-width: 140px; margin: 0; }

@@ -1,23 +1,36 @@
-import { evaluateFlood, type FloodInput, type Level } from '@/lib/flood'
-import { alertMessage, decideAlert, type AlertKind } from '@/lib/pushAlert'
+import { FLOOD, evaluateFlood, type FloodInput, type Level } from '@/lib/flood'
+import {
+  crossThreshold, decideLevel, levelMessage, thresholdMessage, type AlertKind, type AlertMessage, type LevelState, type Side,
+} from '@/lib/pushAlert'
+import type { Prefs } from '@/lib/pushPrefs'
 import type { Subscription } from './pushSubscription'
 
+/** Un teléfono suscripto, sus preferencias y de qué lado de su umbral quedó la última lectura */
+export interface Entry {
+  sub: Subscription
+  prefs: Prefs
+  side?: Side
+}
+
 export interface PushStore {
-  /** 'full' si se llegó al tope de suscripciones */
-  add(sub: Subscription): Promise<'added' | 'full'>
+  /** Alta o actualización; 'full' si se llegó al tope de suscripciones */
+  save(entry: { sub: Subscription; prefs: Prefs }): Promise<'added' | 'full'>
   remove(endpoint: string): Promise<void>
-  all(): Promise<Subscription[]>
-  /** Último nivel evaluado (0 si nunca se evaluó) */
-  getLevel(): Promise<Level>
-  setLevel(level: Level): Promise<void>
+  all(): Promise<Entry[]>
+  setSide(endpoint: string, side: Side): Promise<void>
+  /** Último aviso de nivel enviado (null si nunca hubo) */
+  getLevelState(): Promise<LevelState | null>
+  setLevelState(state: LevelState): Promise<void>
 }
 
 export type Send = (sub: Subscription, payload: string) => Promise<void>
 
 export interface CheckResult {
-  previous: Level
+  previous: Level | null
   level: Level | null
   alert: AlertKind | null
+  /** Avisos de umbral propio enviados en esta corrida */
+  threshold: number
   sent: number
   removed: number
   failed: number
@@ -29,28 +42,54 @@ const isGone = (err: unknown) => {
   return status === 404 || status === 410
 }
 
-/** Evalúa la crecida, avisa si corresponde y guarda el nivel para la próxima corrida */
-export async function runCheck(deps: { store: PushStore; gather: () => Promise<FloodInput>; send: Send }): Promise<CheckResult> {
-  const { store, gather, send } = deps
-  const result = evaluateFlood(await gather())
-  const previous = await store.getLevel()
-  const alert = decideAlert(previous, result.level)
-  let sent = 0
-  let removed = 0
-  let failed = 0
+/** Lectura actual del río en San Fernando, solo si es reciente */
+function freshRiver(input: FloodInput, now: number) {
+  const current = input.river.current
+  if (!current) return null
+  const age = now - Date.parse(current.updated_at)
+  return Number.isFinite(age) && age <= FLOOD.staleHours * 3600_000 ? current : null
+}
 
-  if (alert) {
-    const payload = JSON.stringify(alertMessage(alert, result))
-    const subs = await store.all()
-    const outcomes = await Promise.allSettled(subs.map((sub) => send(sub, payload)))
-    for (const [i, outcome] of outcomes.entries()) {
-      if (outcome.status === 'fulfilled') sent++
-      else if (isGone(outcome.reason)) {
-        await store.remove(subs[i].endpoint)
-        removed++
-      } else failed++
+/** Evalúa la crecida y el umbral propio de cada teléfono, avisa lo que corresponda y guarda el estado */
+export async function runCheck(deps: {
+  store: PushStore
+  gather: () => Promise<FloodInput>
+  send: Send
+  now?: number
+}): Promise<CheckResult> {
+  const { store, gather, send, now = Date.now() } = deps
+  const input = await gather()
+  const result = evaluateFlood(input)
+  const before = await store.getLevelState()
+  const { alert, state } = decideLevel(before, result.level, now)
+  const levelMsg = alert ? levelMessage(alert, result) : null
+  const river = freshRiver(input, now)
+
+  const jobs: { sub: Subscription; message: AlertMessage }[] = []
+  let threshold = 0
+  for (const entry of await store.all()) {
+    if (levelMsg && entry.prefs.levelAlerts) jobs.push({ sub: entry.sub, message: levelMsg })
+    const t = entry.prefs.threshold
+    if (!t.enabled || !river) continue
+    const { side, crossed } = crossThreshold(entry.side, river.height_m, t.meters)
+    if (side !== entry.side) await store.setSide(entry.sub.endpoint, side)
+    if ((crossed === 'up' && t.up) || (crossed === 'down' && t.down)) {
+      jobs.push({ sub: entry.sub, message: thresholdMessage(crossed, river, t.meters) })
+      threshold++
     }
   }
-  if (result.level !== null) await store.setLevel(result.level)
-  return { previous, level: result.level, alert, sent, removed, failed }
+
+  const outcomes = await Promise.allSettled(jobs.map((j) => send(j.sub, JSON.stringify(j.message))))
+  let sent = 0
+  let failed = 0
+  const gone = new Set<string>()
+  outcomes.forEach((o, i) => {
+    if (o.status === 'fulfilled') sent++
+    else if (isGone(o.reason)) gone.add(jobs[i].sub.endpoint)
+    else failed++
+  })
+  for (const endpoint of gone) await store.remove(endpoint)
+
+  if (state && state !== before) await store.setLevelState(state)
+  return { previous: before?.level ?? null, level: result.level, alert, threshold, sent, removed: gone.size, failed }
 }
