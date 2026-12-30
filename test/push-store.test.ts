@@ -9,7 +9,7 @@ const hash = (k: string) => hashes.get(k) ?? hashes.set(k, new Map()).get(k)!
 vi.mock('@upstash/redis', () => ({
   Redis: class {
     async get(k: string) { return data.has(k) ? back(data.get(k)) : null }
-    async set(k: string, v: unknown) { data.set(k, v) }
+    async set(k: string, v: unknown, o?: { nx?: boolean }) { if (o?.nx && data.has(k)) return null; data.set(k, v); return 'OK' }
     async del(k: string) { data.delete(k) }
     async hget(k: string, f: string) { return hash(k).has(f) ? back(hash(k).get(f)) : null }
     async hset(k: string, o: Record<string, unknown>) { for (const [f, v] of Object.entries(o)) hash(k).set(f, v) }
@@ -64,6 +64,16 @@ describe('redisStore', () => {
     expect(await redisStore()!.getLevelState()).toBeNull()
     data.set('push:level', 1)
     expect(await redisStore()!.getLevelState()).toBeNull()
+  })
+})
+
+describe('candado', () => {
+  it('uno a la vez', async () => {
+    const store = redisStore()!
+    expect(await store.lock()).toBe(true)
+    expect(await store.lock()).toBe(false)
+    await store.unlock()
+    expect(await store.lock()).toBe(true)
   })
 })
 

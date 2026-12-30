@@ -82,3 +82,17 @@ describe('buildForecastChart', () => {
     expect(c.picks.map((p) => p.x)).toEqual([...c.picks.map((p) => p.x)].sort((a, b) => a - b))
   })
 })
+
+describe('buildForecastChart: diferencia lectura − previsto', () => {
+  const now = Date.parse(at(13))
+  const fc = forecast([pt(10, 1.5), pt(12, 1.9)])
+  const real = (c: NonNullable<ReturnType<typeof buildForecastChart>>) => c.picks.filter((p) => p.kind === 'real')
+  it('interpola el pronóstico a la hora de la lectura', () => {
+    const c = buildForecastChart(fc, [{ at: at(11), height_m: 2.11 }], toLevels(null), BOX, now)!
+    expect(real(c)[0].diff).toBeCloseTo(2.11 - 1.7, 6)
+  })
+  it('lectura fuera del período del pronóstico: sin diferencia', () => {
+    const c = buildForecastChart(fc, [{ at: at(8), height_m: 1 }, { at: at(12), height_m: 1.8 }], toLevels(null), BOX, now)!
+    expect(real(c).map((p) => p.diff)).toEqual([undefined, expect.closeTo(-0.1, 6)])
+  })
+})

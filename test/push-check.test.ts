@@ -20,6 +20,9 @@ function memoryStore(entries: Entry[], levelState: LevelState | null = null) {
     }),
     getLevelState: vi.fn(async () => s.levelState),
     setLevelState: vi.fn(async (st: LevelState) => void (s.levelState = st)),
+    locked: false,
+    lock: vi.fn(async () => (s.locked ? false : (s.locked = true))),
+    unlock: vi.fn(async () => void (s.locked = false)),
   }
   return s satisfies PushStore
 }
@@ -65,7 +68,7 @@ describe('runCheck', () => {
   it('mismo nivel ya avisado: no envía ni reescribe el estado', async () => {
     const store = memoryStore([entry('a')], { kind: 'rise', level: 3, at: NOW - 3600_000 })
     const send = okSend()
-    expect((await runCheck({ store, gather: async () => input(highTide()), send, now: NOW })).alert).toBeNull()
+    expect(await runCheck({ store, gather: async () => input(highTide()), send, now: NOW })).toMatchObject({ alert: null })
     expect(send).not.toHaveBeenCalled()
     expect(store.setLevelState).not.toHaveBeenCalled()
   })
@@ -111,5 +114,21 @@ describe('runCheck', () => {
     const send = vi.fn(async () => Promise.reject(Object.assign(new Error('x'), { statusCode: 500 })))
     expect(await runCheck({ store, gather: async () => input(highTide()), send, now: NOW })).toMatchObject({ sent: 0, failed: 1, removed: 0 })
     expect(store.entries).toHaveLength(1)
+  })
+
+  it('otro chequeo en curso: no hace nada', async () => {
+    const store = memoryStore([entry('a')])
+    store.locked = true
+    const gather = vi.fn(async () => input(highTide()))
+    expect(await runCheck({ store, gather, send: okSend(), now: NOW })).toEqual({ skipped: true })
+    expect(gather).not.toHaveBeenCalled()
+  })
+
+  it('libera el candado al terminar, aunque falle', async () => {
+    const store = memoryStore([entry('a')])
+    await runCheck({ store, gather: async () => input(), send: okSend(), now: NOW })
+    expect(store.locked).toBe(false)
+    await expect(runCheck({ store, gather: async () => Promise.reject(new Error('x')), send: okSend(), now: NOW })).rejects.toThrow('x')
+    expect(store.locked).toBe(false)
   })
 })

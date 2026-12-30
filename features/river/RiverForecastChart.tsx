@@ -2,6 +2,12 @@
 
 import { useState, type PointerEvent } from 'react'
 import { formatDateTime, formatHeight } from '@/lib/format'
+
+// +0,44 m / −0,10 m / 0,00 m
+const formatDiff = (d: number) => {
+  const r = Math.round(d * 100) / 100
+  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${formatHeight(Math.abs(r))}`
+}
 import { buildForecastChart, firstExceedance, toLevels } from '@/lib/rivers'
 import type { RiverForecast, RiverReading } from '@/lib/schemas'
 
@@ -111,7 +117,8 @@ export function RiverForecastChart({ forecast, readings, now }: Props) {
         {point ? (
           point.kind === 'real' ? (
             <>
-              Lectura <strong>{formatHeight(point.value)}</strong> · {formatDateTime(point.at)}
+              Lectura <strong>{formatHeight(point.value)}</strong>
+              {point.diff !== undefined && <> ({formatDiff(point.diff)} vs. previsto)</>} · {formatDateTime(point.at)}
             </>
           ) : (
             <>
