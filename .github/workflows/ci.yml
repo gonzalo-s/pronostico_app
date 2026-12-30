@@ -1,0 +1,31 @@
+name: CI
+
+# Cada PR a main (y cada push a dev) pasa por typecheck, pruebas y compilación de producción.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # La compilación no necesita SMN_API_URL ni SMN_API_KEY: el proxy las lee en tiempo de ejecución
+      - run: npm run build

@@ -51,6 +51,7 @@ También sirve contra producción (pasar la URL del dominio). Guía completa: `n
 - Se trabaja en `dev` y se prueba en local.
 - Con todo ok en local (`npm test`, `npm run typecheck`, revisión en viewport móvil), PR `dev` → `main`; al mergear, Vercel despliega producción.
 - No se pushea directo a `main`.
+- CI (GitHub Actions, `.github/workflows/ci.yml`): cada PR a `main` y cada push a `dev` corren `typecheck`, `test` y `build` con la versión de Node de `.nvmrc`. Se mergea solo con el check en verde.
 
 ## Estructura
 
