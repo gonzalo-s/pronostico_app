@@ -19,12 +19,37 @@ self.addEventListener('activate', (event) => {
   )
 })
 
-async function networkFirst(event, request, cacheName) {
+// Con red lenta o intermitente, una navegación no queda en blanco: pasado este tiempo se muestra la
+// página guardada y la respuesta de la red, si llega, actualiza la caché para la próxima vez.
+const NAV_TIMEOUT_MS = 4000
+
+// Red primero. Con `timeoutMs`, si la red tarda más se responde con la caché (si hay algo guardado).
+// La API no usa demora: la app ya muestra sus datos guardados y una caché del service worker
+// presentada como respuesta nueva ocultaría que los datos son viejos.
+async function networkFirst(event, request, cacheName, timeoutMs) {
+  const network = fetch(request)
+  // Se registra antes de cualquier await: guarda la respuesta aunque ya se haya respondido con la caché
+  event.waitUntil(
+    network
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone()
+          return caches.open(cacheName).then((cache) => cache.put(request, copy))
+        }
+      })
+      .catch(() => {}),
+  )
   const cache = await caches.open(cacheName)
+  if (timeoutMs) {
+    const late = new Promise((resolve) => setTimeout(resolve, timeoutMs, 'late'))
+    const first = await Promise.race([network.catch(() => 'failed'), late])
+    if (first !== 'late' && first !== 'failed') return first
+    const hit = await cache.match(request)
+    if (hit) return hit
+    return network
+  }
   try {
-    const response = await fetch(request)
-    if (response.ok) event.waitUntil(cache.put(request, response.clone()).catch(() => {}))
-    return response
+    return await network
   } catch (err) {
     const hit = await cache.match(request)
     if (hit) return hit
@@ -50,7 +75,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/smn/')) {
     event.respondWith(networkFirst(event, request, DATA))
   } else if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(event, request, SHELL))
+    event.respondWith(networkFirst(event, request, SHELL, NAV_TIMEOUT_MS))
   } else if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/')) {
     event.respondWith(cacheFirst(event, request, SHELL))
   }
