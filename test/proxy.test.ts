@@ -55,7 +55,7 @@ describe('GET /api/smn/[...path]', () => {
     expect(res.status).toBe(200)
     expect(await res.text()).toBe('{"data":1}')
     expect(res.headers.get('content-type')).toContain('application/json')
-    expect(res.headers.get('cache-control')).toMatch(/^public, s-maxage=\d+, stale-while-revalidate=60$/)
+    expect(res.headers.get('cache-control')).toMatch(/^public, s-maxage=\d+$/)
     expect(JSON.stringify([...res.headers])).not.toContain('secret-test-key')
   })
 
@@ -65,7 +65,7 @@ describe('GET /api/smn/[...path]', () => {
     try {
       vi.stubGlobal('fetch', vi.fn(async () => new Response('{"data":1}', { status: 200 })))
       for (const path of [['rivers', 'stations', '5', 'current'], ['tides', 'stations', '2', 'current'], ['rivers', 'stations'], ['stations', '5', 'forecast']]) {
-        expect((await call(path)).headers.get('cache-control')).toBe('public, s-maxage=1080, stale-while-revalidate=60')
+        expect((await call(path)).headers.get('cache-control')).toBe('public, s-maxage=1080')
       }
     } finally {
       vi.useRealTimers()
@@ -95,6 +95,16 @@ describe('GET /api/smn/[...path]', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":{"code":"not_found","message":"x"}}', { status: 404 })))
     const res = await call(['stations', '5', 'forecast'])
     expect(res.status).toBe(404)
+    // Se cachea igual que un 200: un "sin datos" repetido en cada refresco despertaría la base de datos.
+    expect(res.headers.get('cache-control')).toMatch(/^public, s-maxage=\d+$/)
+  })
+
+  it('los errores (502) no se cachean', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('x', { status: 500 })))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await call(['stations', '5', 'forecast'])
+    expect(res.status).toBe(502)
+    expect(res.headers.get('cache-control')).toBeNull()
   })
 
   it('401/429/5xx upstream → 502 genérico sin detalle', async () => {

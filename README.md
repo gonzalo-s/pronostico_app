@@ -108,8 +108,8 @@ Preferencias por teléfono (`lib/pushPrefs.ts`): «Evaluación de crecida (inclu
 ```
 Teléfono ──POST /api/push/subscribe──▶ Upstash Redis (suscripción + preferencias)
 cron-job.org (:07, :37) ──────┐
-GitHub Actions (c/3 h, :07) ──┤
-Vercel Schedules (c/3 h, :37) ┴─GET /api/push/check (Bearer CRON_SECRET)
+GitHub Actions (c/6 h, :07) ──┤
+Vercel Schedules (c/6 h, :37) ┴─GET /api/push/check (Bearer CRON_SECRET)
         └─▶ API /v1 (mismas fuentes que Crecida) ─▶ evaluateFlood + umbrales ─▶ Web Push ─▶ service worker ─▶ notificación
 ```
 
@@ -121,8 +121,8 @@ Vercel Schedules (c/3 h, :37) ┴─GET /api/push/check (Bearer CRON_SECRET)
 ### Programación
 
 - **cron-job.org** (principal, configurado fuera del repo): `GET /api/push/check` con `Authorization: Bearer <CRON_SECRET>`, minutos 7 y 37 (UTC), dos minutos después de la ingesta de la API (:05 y :35). Así el chequeo cae en la misma ventana en que la base de datos (Neon) ya está despierta por la ingesta: cada despertar la deja encendida ~5 min y el plan gratis tiene un cupo mensual de horas.
-- **GitHub Actions** (`.github/workflows/flood-alerts.yml`, respaldo): cada 3 h al minuto 7, gratis en repo público. GitHub puede demorar u omitir corridas, y desactiva los workflows programados tras 60 días sin actividad en el repo (reactivar desde Actions).
-- **Vercel Schedules** (`vercel.json`, respaldo): cada 3 h al minuto 37 (01:37, 04:37, … UTC), intercalado con GitHub. En beta; en Hobby, hasta 15 min de demora y 5000 corridas/mes (se usan ~240). Vercel envía el `CRON_SECRET` solo. Las previews también lo ejecutan, pero sin `CRON_SECRET` responden 503 sin hacer nada.
+- **GitHub Actions** (`.github/workflows/flood-alerts.yml`, respaldo): cada 6 h al minuto 7 (00:07, 06:07, … UTC), gratis en repo público. Cada corrida que cae fuera de la ventana de la ingesta despierta la base 5 min, por eso los respaldos son espaciados. GitHub puede demorar u omitir corridas, y desactiva los workflows programados tras 60 días sin actividad en el repo (reactivar desde Actions).
+- **Vercel Schedules** (`vercel.json`, respaldo): cada 6 h al minuto 37 (03:37, 09:37, … UTC), intercalado con GitHub. En beta; en Hobby, hasta 15 min de demora y 5000 corridas/mes (se usan ~120). Vercel envía el `CRON_SECRET` solo. Las previews también lo ejecutan, pero sin `CRON_SECRET` responden 503 sin hacer nada.
 - **Candado** (`push:lock`, vence a los 2 min): si coinciden dos chequeos, el segundo no hace nada; evita avisos duplicados.
 
 ### Datos en Redis
@@ -162,9 +162,11 @@ Un dato nuevo pasa por varias capas antes de verse o de generar un aviso:
 |---|---|---|
 | Publicación de la fuente | INA: pocas veces por día · SMN: ~1 h · SHN: minutos (hoy caído) | — |
 | Ingesta de la API | cada 30 min (minutos 5 y 35, cron-job.org) + respaldos | repo `pronostico_api` |
-| Caché del proxy | hasta el minuto 8 o 38, justo después de la próxima ingesta (+1 min sirviendo la anterior); mínimo 30 s. Entre ingestas los datos no cambian, y así la app no despierta la base de datos | `lib/cacheWindow.ts`, `app/api/smn/[...path]/route.ts` |
-| App abierta | se vuelve a pedir cada 5 min con la pantalla visible (`lib/liveRefresh.ts`), y al volver a la app o tirar hacia abajo | hooks de `features/*` |
-| Alertas | chequeo a los minutos 7 y 37, después de cada ingesta (cron-job.org); respaldos cada 3 h | cron-job.org, `vercel.json`, workflow |
+| Caché del proxy | hasta el minuto 8 o 38, justo después de la próxima ingesta, también para los 404 (sin servir la anterior mientras se renueva); mínimo 30 s. Entre ingestas los datos no cambian, y así la app no despierta la base de datos | `lib/cacheWindow.ts`, `app/api/smn/[...path]/route.ts` |
+| App abierta | se vuelve a pedir a los minutos 8:30 y 38:30 (+ hasta 30 s al azar) con la pantalla visible, una vez por ingesta; si estaba oculta, al volver. No hay "tirar para actualizar": antes del próximo refresco no hay datos nuevos | `lib/liveRefresh.ts`, `components/LiveRefresh.tsx` |
+| Alertas | chequeo a los minutos 7 y 37, después de cada ingesta (cron-job.org); respaldos cada 6 h | cron-job.org, `vercel.json`, workflow |
+
+**Por qué el refresco va alineado al reloj y no "cada N minutos":** la base de datos de la API (Neon, plan gratis) se apaga a los 5 min sin uso y tiene un cupo mensual de horas encendida. La ingesta (:05/:35) y el chequeo push (:07/:37) la despiertan; la caché del proxy vence a los :08/:38. Si cada teléfono refrescara cada 5 min desde que abrió la app, el primer pedido después de :08 podía llegar hasta las :13 y estirar la base hasta las :18 (o, con pocos usuarios repartidos, despertarla de nuevo). Con todos refrescando a los :08:30-:09:00, la renovación de la caché cae siempre dentro de la ventana en que la base ya está despierta y el consumo no depende de cuántos usuarios haya; además hay ~6 veces menos pedidos a Vercel (que en Hobby pausa la función hasta 30 días si se pasa del límite). Los 404 también se cachean: el pronóstico de marea del SHN responde 404 desde diciembre de 2026 y, sin caché, cada refresco llegaba a la base.
 
 El cuello de botella es la ingesta de la API (cada 30 min). El chequeo de alertas corre 2 minutos después de cada ingesta, así las alertas salen poco después del dato nuevo y la base de datos se despierta una sola vez por ventana. Si cambia el horario de la ingesta, cambiar también el del chequeo en cron-job.org y `FRESH_DATA_MINUTES` en `lib/cacheWindow.ts`.
 
@@ -174,7 +176,7 @@ Crear un proyecto en Vercel apuntando a este repo, con `main` como rama de produ
 
 ## Estado y próximos pasos
 
-**Estado:** publicada en Vercel (`https://pronostico-sml.vercel.app/`), verificada contra la API real. Pantallas: Clima (con próximas 24 h), Histórico, Mareas (marea y río con pronóstico del INA), Crecida (evaluación con fuentes y antigüedad) y Ajustes (alertas push, versión, compartir). Datos guardados en el teléfono para abrir al instante, actualización automática cada 5 min y alertas push con umbral propio. CI en cada PR. Repo: `gonzalo-s/pronostico_app` (público; nunca commitear claves).
+**Estado:** publicada en Vercel (`https://pronostico-sml.vercel.app/`), verificada contra la API real. Pantallas: Clima (con próximas 24 h), Histórico, Mareas (marea y río con pronóstico del INA), Crecida (evaluación con fuentes y antigüedad) y Ajustes (alertas push, versión, compartir). Datos guardados en el teléfono para abrir al instante, actualización automática una vez por ingesta de la API (cada 30 min) y alertas push con umbral propio. CI en cada PR. Repo: `gonzalo-s/pronostico_app` (público; nunca commitear claves).
 
 **Pendiente, en orden:**
 

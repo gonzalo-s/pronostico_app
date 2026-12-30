@@ -4,8 +4,10 @@ import { HISTORY_ROUTE, historyQuery, isAllowedPath, nearestQuery } from '@/lib/
 const UPSTREAM_TIMEOUT_MS = 10_000
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' }
 // La caché vence justo después de cada ingesta de la API (ver lib/cacheWindow.ts): entre ingestas los datos no
-// cambian, y así los pedidos de la app no despiertan la base de datos. Corta revalidación en segundo plano.
-const cacheControl = (now: number) => `public, s-maxage=${secondsUntilFreshData(now)}, stale-while-revalidate=60`
+// cambian, y así los pedidos de la app no despiertan la base de datos. Sin stale-while-revalidate: la app refresca
+// una vez por ingesta (lib/liveRefresh.ts) y ese pedido tiene que traer el dato nuevo, no el anterior.
+// Los 404 ("sin datos", p. ej. el pronóstico de marea) también se cachean: si no, cada refresco llega a la base.
+const cacheControl = (now: number) => `public, s-maxage=${secondsUntilFreshData(now)}`
 
 function errorResponse(status: number, code: string, message: string): Response {
   return new Response(JSON.stringify({ error: { code, message } }), { status, headers: JSON_HEADERS })
@@ -51,7 +53,10 @@ export async function GET(
       })
     }
     if (upstream.status === 404) {
-      return new Response(await upstream.text(), { status: 404, headers: JSON_HEADERS })
+      return new Response(await upstream.text(), {
+        status: 404,
+        headers: { ...JSON_HEADERS, 'cache-control': cacheControl(Date.now()) },
+      })
     }
     console.error(`proxy: upstream respondió ${upstream.status} para ${route}`)
   } catch {
