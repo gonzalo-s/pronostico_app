@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Banner } from '@/components/ui/Banner'
+import { ExpandableChart } from '@/components/ui/ExpandableChart'
 import { Segmented } from '@/components/ui/Segmented'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { StaleBanner } from '@/components/ui/StaleBanner'
@@ -133,9 +134,14 @@ export function TidesScreen() {
       </section>
 
       <section className="card" aria-labelledby="tide-chart-title">
-        <h2 id="tide-chart-title" className="card__title">Altura de marea</h2>
-        <Segmented label="Período" options={RANGES} value={range} onChange={setRange} />
-        {heightsBody()}
+        <ExpandableChart
+          title="Altura de marea"
+          titleId="tide-chart-title"
+          canExpand={heightsQ.data !== undefined}
+          controls={<Segmented label="Período" options={RANGES} value={range} onChange={setRange} />}
+        >
+          {heightsBody()}
+        </ExpandableChart>
         <h3 className="card__title">Pleamares y bajamares observadas</h3>
         {extremesBody()}
       </section>

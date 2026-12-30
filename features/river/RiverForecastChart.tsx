@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, type PointerEvent } from 'react'
+import { useChartBox, useChartFrame } from '@/components/ui/ExpandableChart'
+import { nearestIndex, pointerFraction } from '@/lib/chartPick'
 import { formatDateTime, formatHeight } from '@/lib/format'
 
 // +0,44 m / −0,10 m / 0,00 m
@@ -17,20 +19,22 @@ interface Props {
   now: Date
 }
 
-const BOX = { width: 340, height: 230, padLeft: 62, padRight: 12, padTop: 10, padBottom: 24 }
+const BASE_BOX = { width: 340, height: 230, padLeft: 62, padRight: 12, padTop: 10, padBottom: 24 }
 const LEVEL_LABEL = { evacuation: 'Evacuación', alert: 'Alerta', lowWater: 'Aguas bajas' } as const
 
 export function RiverForecastChart({ forecast, readings, now }: Props) {
   const [picked, setPicked] = useState<number | null>(null)
+  const { rotated } = useChartFrame()
+  const [svgRef, box] = useChartBox(BASE_BOX)
   const levels = toLevels(forecast.levels)
-  const chart = buildForecastChart(forecast, readings, levels, BOX, now.getTime())
+  const chart = buildForecastChart(forecast, readings, levels, box, now.getTime())
   if (!chart) return <p className="muted">Sin pronóstico disponible</p>
 
-  const innerW = BOX.width - BOX.padLeft - BOX.padRight
+  const innerW = box.width - box.padLeft - box.padRight
   const span = chart.t1 - chart.t0
   const xs = [0, 0.5, 1].map((f) => ({
     t: chart.t0 + span * f,
-    x: BOX.padLeft + innerW * f,
+    x: box.padLeft + innerW * f,
     anchor: f === 0 ? 'start' : f === 1 ? 'end' : 'middle',
   })) as { t: number; x: number; anchor: 'start' | 'middle' | 'end' }[]
   const iso = (t: number) => new Date(t).toISOString()
@@ -38,13 +42,8 @@ export function RiverForecastChart({ forecast, readings, now }: Props) {
   const point = picked === null ? null : (chart.picks[picked] ?? null)
 
   const pick = (e: PointerEvent<SVGSVGElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect()
-    const x = ((e.clientX - rect.left) / rect.width) * BOX.width
-    let best = 0
-    chart.picks.forEach((p, i) => {
-      if (Math.abs(p.x - x) < Math.abs(chart.picks[best].x - x)) best = i
-    })
-    setPicked(best)
+    const x = pointerFraction(e, e.currentTarget.getBoundingClientRect(), rotated) * box.width
+    setPicked(nearestIndex(chart.picks.map((p) => p.x), x))
   }
 
   const peak = Math.max(...forecast.points.map((p) => p.main_m))
@@ -59,8 +58,9 @@ export function RiverForecastChart({ forecast, readings, now }: Props) {
         </p>
       )}
       <svg
+        ref={svgRef}
         className="chart chart--touch"
-        viewBox={`0 0 ${BOX.width} ${BOX.height}`}
+        viewBox={`0 0 ${box.width} ${box.height}`}
         role="img"
         aria-label={summary}
         onPointerDown={pick}
@@ -69,8 +69,8 @@ export function RiverForecastChart({ forecast, readings, now }: Props) {
       >
         {chart.ticks.map((tick) => (
           <g key={tick.value}>
-            <line className="chart__grid" x1={BOX.padLeft} x2={BOX.width - BOX.padRight} y1={tick.y} y2={tick.y} />
-            <text className="chart__tick" x={BOX.padLeft - 6} y={tick.y} textAnchor="end" dominantBaseline="middle">
+            <line className="chart__grid" x1={box.padLeft} x2={box.width - box.padRight} y1={tick.y} y2={tick.y} />
+            <text className="chart__tick" x={box.padLeft - 6} y={tick.y} textAnchor="end" dominantBaseline="middle">
               {formatHeight(tick.value)}
             </text>
           </g>
@@ -81,12 +81,12 @@ export function RiverForecastChart({ forecast, readings, now }: Props) {
           <g key={l.key}>
             <line
               className={`river-level river-level--${l.key}`}
-              x1={BOX.padLeft}
-              x2={BOX.width - BOX.padRight}
+              x1={box.padLeft}
+              x2={box.width - box.padRight}
               y1={l.y}
               y2={l.y}
             />
-            <text className={`river-level__label river-level__label--${l.key}`} x={BOX.padLeft + 4} y={l.y - 3}>
+            <text className={`river-level__label river-level__label--${l.key}`} x={box.padLeft + 4} y={l.y - 3}>
               {LEVEL_LABEL[l.key]}
             </text>
           </g>
@@ -97,18 +97,18 @@ export function RiverForecastChart({ forecast, readings, now }: Props) {
         ))}
         {chart.nowX !== null && (
           <g aria-hidden="true">
-            <line className="river-now" x1={chart.nowX} x2={chart.nowX} y1={BOX.padTop} y2={BOX.height - BOX.padBottom} />
-            <text className="chart__tick" x={chart.nowX} y={BOX.padTop + 8} textAnchor="middle">ahora</text>
+            <line className="river-now" x1={chart.nowX} x2={chart.nowX} y1={box.padTop} y2={box.height - box.padBottom} />
+            <text className="chart__tick" x={chart.nowX} y={box.padTop + 8} textAnchor="middle">ahora</text>
           </g>
         )}
         {xs.map((tick) => (
-          <text key={tick.x} className="chart__tick" x={tick.x} y={BOX.height - 6} textAnchor={tick.anchor}>
+          <text key={tick.x} className="chart__tick" x={tick.x} y={box.height - 6} textAnchor={tick.anchor}>
             {formatDateTime(iso(tick.t))}
           </text>
         ))}
         {point && (
           <g aria-hidden="true">
-            <line className="chart__cursor" x1={point.x} x2={point.x} y1={BOX.padTop} y2={BOX.height - BOX.padBottom} />
+            <line className="chart__cursor" x1={point.x} x2={point.x} y1={box.padTop} y2={box.height - box.padBottom} />
             <circle className="river-pick" cx={point.x} cy={point.y} r={4.5} />
           </g>
         )}

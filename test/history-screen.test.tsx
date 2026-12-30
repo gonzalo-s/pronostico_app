@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { HistoryScreen } from '@/features/history/HistoryScreen'
@@ -79,6 +79,19 @@ describe('HistoryScreen', () => {
     renderWithProviders(<HistoryScreen />)
     await screen.findByRole('img', { name: /Temperatura/ })
     expect(screen.queryByText(/de datos guardados/)).toBeNull()
+  })
+
+  it('agrandado conserva el punto elegido y deja cambiar la métrica dentro de la vista', async () => {
+    mockFetch({ stations: { body: stationsJson }, [key('24h')]: history([row(10, 12, 40), row(14, 24, 60)]) })
+    renderWithProviders(<HistoryScreen />)
+    const chart = await screen.findByRole('img', { name: /Temperatura/ })
+    chart.getBoundingClientRect = () => ({ left: 0, width: 340 }) as DOMRect
+    fireEvent.pointerDown(chart, { clientX: 0 })
+    await userEvent.click(screen.getByRole('button', { name: 'Agrandar gráfico' }))
+    const view = screen.getByRole('dialog', { name: 'Histórico' })
+    expect(view.querySelector('.chart__readout')).toHaveTextContent(`12° · ${formatDateTime(row(10, 0).at)}`)
+    await userEvent.click(within(view).getByRole('button', { name: 'Humedad' }))
+    expect(within(view).getByRole('img', { name: /^Humedad/ })).toBeInTheDocument()
   })
 
   it('cambiar de métrica redibuja con su unidad', async () => {

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Banner } from '@/components/ui/Banner'
+import { ExpandableChart } from '@/components/ui/ExpandableChart'
 import { Segmented } from '@/components/ui/Segmented'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { ApiError } from '@/lib/api'
@@ -66,10 +67,19 @@ export function HistoryScreen() {
 
       {station && (
         <section className="card" aria-labelledby="history-title">
-          <h2 id="history-title" className="card__title">Histórico</h2>
-          <Segmented label="Período" options={RANGES} value={range} onChange={setRange} />
-          <Segmented label="Métrica" options={METRICS} value={metric} onChange={setMetric} />
-          {body()}
+          <ExpandableChart
+            title="Histórico"
+            titleId="history-title"
+            canExpand={q.data !== undefined}
+            controls={
+              <>
+                <Segmented label="Período" options={RANGES} value={range} onChange={setRange} />
+                <Segmented label="Métrica" options={METRICS} value={metric} onChange={setMetric} />
+              </>
+            }
+          >
+            {body()}
+          </ExpandableChart>
         </section>
       )}
 
