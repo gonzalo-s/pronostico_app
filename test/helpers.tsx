@@ -17,6 +17,16 @@ export function mockFetch(routes: Record<string, { status?: number; body: unknow
   return fn
 }
 
+/** Simula un teléfono en vertical (true) u horizontal/escritorio (false) para la vista ampliada de gráficos */
+export function mockPortrait(matches: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+}
+
 export function renderWithProviders(
   ui: ReactElement,
   client: QueryClient = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } }),

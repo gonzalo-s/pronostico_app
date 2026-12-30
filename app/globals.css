@@ -166,6 +166,40 @@ button { font: inherit; color: inherit; }
 .chart__grid { stroke: var(--border); stroke-width: 1; }
 .chart__tick { fill: var(--muted); font-size: 11px; }
 
+/* Gráfico ampliable (components/ui/ExpandableChart.tsx). Fila del título con el botón Agrandar / Cerrar */
+.chart-frame__head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.chart-frame__title { flex: 1; margin: 0; }
+.chart-frame__btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+  margin: -12px -10px -12px 0; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 1.25rem; cursor: pointer; }
+.chart-frame__btn:hover { color: var(--accent); }
+/* Ampliado: el mismo nodo pasa a ocupar la pantalla (sin remontar, conserva el punto elegido y los selectores) */
+.chart-frame--expanded { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--card);
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left)); }
+/* Teléfono en vertical: la vista se gira 90° (horario) para usar el ancho, como en las apps de cámaras. Se dibuja
+   con el ancho y el alto intercambiados; al girarla, su borde izquierdo queda arriba (el eje X corre hacia abajo,
+   ver lib/chartPick.ts). La muesca (arriba) y la barra de inicio (abajo) quedan a la izquierda y a la derecha. */
+.chart-frame--rotated { inset: auto; top: 0; left: 0; width: 100vh; width: 100dvh; height: 100vw; height: 100dvw;
+  transform-origin: top left; transform: rotate(90deg) translateY(-100%);
+  padding: 8px max(12px, env(safe-area-inset-bottom)) 8px max(12px, env(safe-area-inset-top)); }
+.chart-frame--expanded .chart-frame__head { flex: none; flex-wrap: wrap; margin-bottom: 4px; }
+.chart-frame--expanded .chart-frame__title { flex: none; }
+.chart-frame--expanded .chart-frame__btn { margin: 0 0 0 auto; }
+.chart-frame__controls { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
+.chart-frame__controls .segmented { flex: 1 1 220px; flex-wrap: nowrap; margin: 0; }
+.chart-frame__controls .segmented button { min-height: 36px; padding: 4px 6px; font-size: 0.875rem; }
+.chart-frame--expanded .chart-frame__body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* El SVG toma todo el alto libre; useChartBox ajusta su viewBox a ese tamaño para no estirar el dibujo */
+.chart-frame--expanded .chart { flex: 1 1 0; min-height: 0; height: auto; margin-top: 0; touch-action: none; }
+/* Las notas al pie quedan en la tarjeta; ampliado se prioriza el dibujo */
+.chart-frame--expanded .chart-frame__body > p.muted { display: none; }
+.chart-frame--expanded .chart__readout { margin: 2px 0; }
+.chart-frame--expanded .river-notice { margin: 0 0 4px; padding: 4px 10px; }
+.chart-frame--expanded .tide-legend { justify-content: center; margin: 0; }
+.chart-frame--expanded .stats { display: flex; justify-content: center; gap: 16px; margin: 2px 0 0; font-size: 0.875rem; }
+.chart-frame--expanded .stat { display: flex; align-items: baseline; gap: 4px; }
+
 .update-banner { width: 100%; max-width: 480px; margin: 12px auto 0; padding: 0 16px; }
 .settings-button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 10px; background: none; color: var(--accent); cursor: pointer; }
 

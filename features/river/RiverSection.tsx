@@ -1,6 +1,7 @@
 'use client'
 
 import { Banner } from '@/components/ui/Banner'
+import { ExpandableChart } from '@/components/ui/ExpandableChart'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { ApiError } from '@/lib/api'
 import { formatDateTime, formatHeight } from '@/lib/format'
@@ -61,14 +62,15 @@ export function RiverSection({ now }: { now: Date }) {
 
       {hasForecast && !(forecastQ.isError && isNotFound(forecastQ.error)) && (
         <section className="card" aria-labelledby="river-forecast-title">
-          <h2 id="river-forecast-title" className="card__title">Pronóstico del río</h2>
-          {forecastQ.data ? (
-            <RiverForecastChart forecast={forecastQ.data.data} readings={heightsQ.data?.data ?? []} now={now} />
-          ) : forecastQ.isError ? (
-            <Banner tone="error" onRetry={() => void forecastQ.refetch()}>{errorMessage(forecastQ.error)}</Banner>
-          ) : (
-            <Skeleton height={260} />
-          )}
+          <ExpandableChart title="Pronóstico del río" titleId="river-forecast-title" canExpand={forecastQ.data !== undefined}>
+            {forecastQ.data ? (
+              <RiverForecastChart forecast={forecastQ.data.data} readings={heightsQ.data?.data ?? []} now={now} />
+            ) : forecastQ.isError ? (
+              <Banner tone="error" onRetry={() => void forecastQ.refetch()}>{errorMessage(forecastQ.error)}</Banner>
+            ) : (
+              <Skeleton height={260} />
+            )}
+          </ExpandableChart>
         </section>
       )}
     </>

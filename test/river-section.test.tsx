@@ -125,6 +125,16 @@ describe('RiverSection', () => {
     expect(document.querySelector('.chart__readout')).toHaveTextContent(`Lectura 2,40 m (0,00 m vs. previsto) · ${formatDateTime(at(10))}`)
   })
 
+  it('el pronóstico se puede agrandar y la vista mantiene el aviso y el gráfico', async () => {
+    mockFetch(routes())
+    renderWithProviders(<RiverSection now={NOW} />)
+    await screen.findByRole('img', { name: /Pronóstico del río/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Agrandar gráfico' }))
+    const view = screen.getByRole('dialog', { name: 'Pronóstico del río' })
+    expect(within(view).getByRole('img', { name: /Pronóstico del río/ })).toBeInTheDocument()
+    expect(within(view).getByRole('status')).toHaveTextContent('nivel de alerta')
+  })
+
   it('forecast 404: oculta la sección sin mostrar error', async () => {
     mockFetch(routes({ 'rivers/stations/5/forecast': notFound }))
     renderWithProviders(<RiverSection now={NOW} />)

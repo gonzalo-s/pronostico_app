@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { TidesScreen } from '@/features/tides/TidesScreen'
 import { formatDateTime } from '@/lib/format'
-import { mockFetch, renderWithProviders } from './helpers'
+import { mockFetch, mockPortrait, renderWithProviders } from './helpers'
 
 const meta = { source: 'SHN', updated_at: new Date().toISOString() }
 const reading = (hour: number, height: number | null) => ({
@@ -73,6 +73,21 @@ describe('TidesScreen', () => {
     chart.getBoundingClientRect = () => ({ left: 0, width: 340 }) as DOMRect
     fireEvent.pointerDown(chart, { clientX: 340 })
     expect(document.querySelector('.chart__readout')).toHaveTextContent(`1,20 m · ${formatDateTime('2026-11-02T18:00:00.000Z')}`)
+  })
+
+  it('agrandado y girado: deslizar a lo largo de la pantalla elige el punto; los extremos quedan afuera', async () => {
+    mockPortrait(true)
+    mockFetch(routes({ 'tides/stations/2/heights?range=24h': heights([reading(10, 0.4), reading(14, 2.6), reading(18, 1.2)]) }))
+    renderWithProviders(<TidesScreen />)
+    await screen.findByRole('img', { name: /Altura de marea/ })
+    await userEvent.click(screen.getByRole('button', { name: 'Agrandar gráfico' }))
+    const view = screen.getByRole('dialog', { name: 'Altura de marea' })
+    const chart = within(view).getByRole('img', { name: /Altura de marea/ })
+    // Girado: el eje X del gráfico corre de arriba (comienzo) hacia abajo (fin)
+    chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 190, height: 340 }) as DOMRect
+    fireEvent.pointerDown(chart, { clientX: 0, clientY: 340 })
+    expect(view.querySelector('.chart__readout')).toHaveTextContent(`1,20 m · ${formatDateTime('2026-11-02T18:00:00.000Z')}`)
+    expect(within(view).queryByText('Pleamares y bajamares observadas')).toBeNull()
   })
 
   it('cambiar el período pide ese rango (alturas y extremos)', async () => {
