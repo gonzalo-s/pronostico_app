@@ -3,7 +3,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { useState, type ReactNode } from 'react'
-import { PullToRefresh } from '@/components/PullToRefresh'
+import { LiveRefresh } from '@/components/LiveRefresh'
 import { shouldRetry } from '@/lib/api'
 import { PERSIST_MAX_AGE_MS, persistOptions } from '@/lib/queryPersistence'
 import { StationProvider } from '@/lib/useStation'
@@ -23,7 +23,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <PersistQueryClientProvider client={client} persistOptions={options}>
       <StationProvider>
-        <PullToRefresh />
+        <LiveRefresh />
         {children}
       </StationProvider>
     </PersistQueryClientProvider>
