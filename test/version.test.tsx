@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { version } from '@/package.json'
 import { VersionProvider, VersionSettings } from '@/components/VersionProvider'
 
 const response = (build: string) => new Response(JSON.stringify({ build }), { status: 200 })
@@ -11,7 +12,7 @@ describe('actualizaciones de la app', () => {
     vi.stubEnv('NEXT_PUBLIC_BUILD_ID', 'actual')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response('actual')))
     render(<VersionProvider><VersionSettings /></VersionProvider>)
-    expect(screen.getByText(/Versión 0\.1\.0/)).toBeInTheDocument()
+    expect(screen.getByText(`Versión ${version}`)).toBeInTheDocument()
     expect(await screen.findByText('La app está actualizada.')).toBeInTheDocument()
     expect(screen.queryByText(/Hay una nueva versión/)).not.toBeInTheDocument()
   })
