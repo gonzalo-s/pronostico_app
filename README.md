@@ -70,6 +70,22 @@ SMN_API_URL="<url de la API>" SMN_API_KEY="<tu clave>" npm run refresh-fixtures
 
 Revisar el diff de `test/fixtures` antes de commitear. Si un test de contrato falla, la API cambió.
 
+## Alertas de crecida (push)
+
+Avisan cuando la evaluación de la pantalla Crecida sube a **Moderado** o más (una vez por nivel nuevo) y una vez cuando vuelve a bajar. Un workflow de GitHub Actions (`.github/workflows/flood-alerts.yml`) llama cada 30 min a `GET /api/push/check` con `Authorization: Bearer <CRON_SECRET>`; ese endpoint evalúa con `lib/flood.ts` (las mismas fuentes que la pantalla, `lib/server/floodCheck.ts`), compara con el último nivel guardado y envía con Web Push. Las suscripciones y el último nivel viven en Upstash Redis (`lib/server/pushStore.ts`, tope de 1000). Solo se aceptan suscripciones de los servicios de push de los navegadores (`lib/server/pushSubscription.ts`).
+
+Mientras falte configuración, la tarjeta de Ajustes no aparece y el workflow se omite.
+
+| Variable (Vercel, Production) | Contenido |
+|---|---|
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Clave VAPID pública (se incluye en la app al compilar) |
+| `VAPID_PRIVATE_KEY` | Clave VAPID privada (solo servidor) |
+| `VAPID_SUBJECT` | Opcional: `mailto:` o URL de contacto; por defecto la URL de la app |
+| `CRON_SECRET` | Secreto compartido con el workflow (también como secret `CRON_SECRET` del repo en GitHub) |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Los crea la integración de Upstash for Redis en Vercel (también sirven `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) |
+
+Puesta en marcha (una vez): crear la base Upstash for Redis desde Vercel → Storage/Marketplace y conectarla al proyecto; generar las claves con `npx web-push generate-vapid-keys` y cargarlas en Vercel; generar un secreto (`openssl rand -hex 32`) y cargarlo como `CRON_SECRET` en Vercel y en GitHub (Settings → Secrets and variables → Actions); redeployar. Probar con "Run workflow" en la pestaña Actions. En iPhone las alertas solo funcionan con la app instalada en la pantalla de inicio. GitHub desactiva los workflows programados de repos públicos tras 60 días sin actividad: si pasa, reactivarlo desde Actions.
+
 ## Despliegue (Vercel)
 
 Crear un proyecto en Vercel apuntando a este repo, con `main` como rama de producción y el dominio de producción asignado. Definir `SMN_API_URL` y `SMN_API_KEY` en las variables de entorno de **Production** (solo servidor, nunca `NEXT_PUBLIC_`). Opcional: desactivar los previews de ramas distintas de `main` en Settings → Git, ya que `dev` se prueba en local.

@@ -3,12 +3,11 @@
 import { useQueries } from '@tanstack/react-query'
 import { getRiverCurrent } from '@/lib/api'
 import type { RiverStation } from '@/lib/schemas'
+import { UPSTREAM_NAMES } from '@/lib/floodSources'
 import { findRiverStation } from '@/lib/rivers'
 
 const FIVE_MIN_MS = 5 * 60_000
 
-// Escalas del Paraná aguas arriba: indican si llega un pulso de caudal al Delta
-export const UPSTREAM_NAMES = ['Rosario', 'Zárate', 'Campana', 'Escobar'] as const
 
 export function useUpstreamRivers(stations: RiverStation[] | undefined) {
   const found = UPSTREAM_NAMES.flatMap((name) => {

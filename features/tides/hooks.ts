@@ -2,12 +2,10 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { getTideCurrent, getTideExtremes, getTideForecast, getTideHeights } from '@/lib/api'
+import { TIDE_STATION_ID } from '@/lib/floodSources'
 import type { HistoryRange } from '@/lib/history'
 
 const FIVE_MIN_MS = 5 * 60_000
-
-// Mareógrafo del SHN que representa la zona de Tigre, San Fernando y Victoria
-export const TIDE_STATION_ID = 2
 
 export const useTideCurrent = () =>
   useQuery({ queryKey: ['tide-current', TIDE_STATION_ID], queryFn: () => getTideCurrent(TIDE_STATION_ID) })

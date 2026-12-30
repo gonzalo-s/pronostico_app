@@ -80,3 +80,43 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(cacheFirst(event, request, SHELL))
   }
 })
+
+// Alertas de crecida (push): el servidor envía { title, body, url, tag }
+self.addEventListener('push', (event) => {
+  let data = {}
+  try {
+    data = (event.data && event.data.json()) || {}
+  } catch {
+    // contenido ilegible: aviso genérico
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'Pronóstico', {
+      body: data.body || 'Abrí la app para ver el detalle.',
+      tag: data.tag || 'crecida',
+      renotify: true,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      data: { url: typeof data.url === 'string' ? data.url : '/crecida' },
+    }),
+  )
+})
+
+// Al tocar la notificación: lleva una ventana abierta de la app a la página indicada (solo de este sitio)
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  let url = new URL('/crecida', self.location.origin).href
+  try {
+    const target = new URL((event.notification.data && event.notification.data.url) || '/crecida', self.location.origin)
+    if (target.origin === self.location.origin) url = target.href
+  } catch {
+    // URL inválida: queda /crecida
+  }
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
+      const win = windows.find((w) => 'focus' in w)
+      if (!win) return self.clients.openWindow(url)
+      const navigated = 'navigate' in win ? await win.navigate(url).catch(() => null) : null
+      return (navigated || win).focus()
+    }),
+  )
+})
