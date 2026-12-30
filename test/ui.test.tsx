@@ -42,6 +42,35 @@ describe('BottomSheet', () => {
     await userEvent.click(screen.getByText('contenido'))
     expect(onClose).not.toHaveBeenCalled()
   })
+  it('abierta bloquea el scroll del fondo y lo restaura al cerrar', () => {
+    const { rerender } = render(<BottomSheet open title="T" onClose={() => {}}>contenido</BottomSheet>)
+    expect(document.body.style.overflow).toBe('hidden')
+    rerender(<BottomSheet open={false} title="T" onClose={() => {}}>contenido</BottomSheet>)
+    expect(document.body.style.overflow).toBe('')
+  })
+  it('mueve el foco al diálogo, lo mantiene adentro con Tab y lo devuelve al cerrar', async () => {
+    const opener = document.createElement('button')
+    document.body.appendChild(opener)
+    opener.focus()
+    const { rerender } = render(
+      <BottomSheet open title="T" onClose={() => {}}>
+        <button>uno</button>
+        <button>dos</button>
+      </BottomSheet>,
+    )
+    expect(screen.getByRole('dialog')).toHaveFocus()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'uno' })).toHaveFocus()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'dos' })).toHaveFocus()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'uno' })).toHaveFocus()
+    await userEvent.tab({ shift: true })
+    expect(screen.getByRole('button', { name: 'dos' })).toHaveFocus()
+    rerender(<BottomSheet open={false} title="T" onClose={() => {}}>x</BottomSheet>)
+    expect(opener).toHaveFocus()
+    opener.remove()
+  })
 })
 
 describe('BottomNav', () => {
