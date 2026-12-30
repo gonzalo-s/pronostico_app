@@ -123,11 +123,26 @@ describe('service worker', () => {
 
   it('push: muestra la notificación con el texto recibido', async () => {
     const sw = loadWorker(never)
-    sw.push({ title: 'Posible crecida: Moderado', body: 'Señales: Río', url: '/crecida', tag: 'crecida' })
+    sw.push({
+      title: 'Posible crecida: Moderado', body: 'Señales: Río', url: '/crecida', tag: 'crecida',
+      icon: '/icons/notify-up.png', badge: '/icons/badge-up.png',
+    })
     await sw.settle()
     expect(sw.self.registration.showNotification).toHaveBeenCalledWith(
       'Posible crecida: Moderado',
-      expect.objectContaining({ body: 'Señales: Río', tag: 'crecida', data: { url: '/crecida' } }),
+      expect.objectContaining({
+        body: 'Señales: Río', tag: 'crecida', data: { url: '/crecida' }, icon: '/icons/notify-up.png', badge: '/icons/badge-up.png',
+      }),
+    )
+  })
+
+  it('push con íconos ajenos: usa los propios', async () => {
+    const sw = loadWorker(never)
+    sw.push({ title: 't', icon: 'https://evil.example.com/x.png', badge: '/icons/../secret.png' })
+    await sw.settle()
+    expect(sw.self.registration.showNotification).toHaveBeenCalledWith(
+      't',
+      expect.objectContaining({ icon: '/icons/icon-192.png', badge: '/icons/badge-alert.png' }),
     )
   })
 

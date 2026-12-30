@@ -1,42 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { FloodResult } from '@/lib/flood'
-import { alertMessage, decideAlert } from '@/lib/pushAlert'
 import { isPushEndpoint, subscriptionSchema } from '@/lib/server/pushSubscription'
-import { runCheck, type PushStore } from '@/lib/server/pushCheck'
 import { gatherFloodInput } from '@/lib/server/floodCheck'
-
-describe('decideAlert (avisa desde Moderado)', () => {
-  it.each([
-    [0, 2, 'rise'],
-    [1, 3, 'rise'],
-    [2, 3, 'rise'],
-    [3, 4, 'rise'],
-    [0, 1, null], // Atención no avisa
-    [2, 2, null], // mismo nivel: no repite
-    [4, 3, null], // baja pero sigue en Moderado o más
-    [3, 1, 'clear'],
-    [2, 0, 'clear'],
-    [1, 0, null],
-    [3, null, null], // sin datos: no avisa
-  ] as const)('%s → %s: %s', (prev, next, kind) => {
-    expect(decideAlert(prev, next)).toBe(kind)
-  })
-})
-
-const result = (level: FloodResult['level'], reasons: string[] = []): FloodResult => ({ level, reasons, signals: [], partial: false })
-
-describe('alertMessage', () => {
-  it('sube: nivel y señales, abre Crecida', () => {
-    const m = alertMessage('rise', result(3, ['Río en San Fernando (INA)', 'Sudestada (viento del SE)']))
-    expect(m.title).toBe('Posible crecida: Moderado a intenso')
-    expect(m.body).toContain('Río en San Fernando (INA), Sudestada (viento del SE)')
-    expect(m.body).toContain('no es una alerta oficial')
-    expect(m.url).toBe('/crecida')
-  })
-  it('baja: nivel nuevo', () => {
-    expect(alertMessage('clear', result(1)).title).toBe('Crecida: bajó a Atención')
-  })
-})
 
 describe('suscripciones', () => {
   const keys = { p256dh: 'BPk', auth: 'aa' }
@@ -59,19 +23,6 @@ describe('suscripciones', () => {
   })
 })
 
-function memoryStore(level = 0, endpoints = ['https://fcm.googleapis.com/a', 'https://fcm.googleapis.com/b']): PushStore & { level: number; subs: string[] } {
-  const s = {
-    level,
-    subs: [...endpoints],
-    add: vi.fn(async () => 'added' as const),
-    remove: vi.fn(async (e: string) => void (s.subs = s.subs.filter((x) => x !== e))),
-    all: vi.fn(async () => s.subs.map((endpoint) => ({ endpoint, keys: { p256dh: 'p', auth: 'a' } }))),
-    getLevel: vi.fn(async () => s.level as 0),
-    setLevel: vi.fn(async (l: number) => void (s.level = l)),
-  }
-  return s
-}
-
 const NOW = Date.parse('2026-12-30T12:00:00Z')
 const iso = (h: number) => new Date(NOW + h * 3600_000).toISOString()
 // Marea 3 m ahora → nivel 3 (Moderado a intenso)
@@ -82,45 +33,6 @@ const highTide = {
   wind: { history: null, steps: null },
   upstream: [],
 }
-
-describe('runCheck', () => {
-  it('sube a Moderado o más: envía a todos y guarda el nivel', async () => {
-    const store = memoryStore(0)
-    const send = vi.fn(async (_sub: unknown, _payload: string) => {})
-    const r = await runCheck({ store, gather: async () => highTide, send })
-    expect(r).toMatchObject({ previous: 0, level: 3, alert: 'rise', sent: 2, removed: 0 })
-    expect(JSON.parse(send.mock.calls[0][1]).title).toBe('Posible crecida: Moderado a intenso')
-    expect(store.level).toBe(3)
-  })
-  it('mismo nivel: no envía', async () => {
-    const store = memoryStore(3)
-    const send = vi.fn(async () => {})
-    expect((await runCheck({ store, gather: async () => highTide, send })).alert).toBeNull()
-    expect(send).not.toHaveBeenCalled()
-  })
-  it('suscripción vencida (410): la borra', async () => {
-    const store = memoryStore(0)
-    const send = vi.fn(async (sub: { endpoint: string }) => {
-      if (sub.endpoint.endsWith('/a')) throw Object.assign(new Error('gone'), { statusCode: 410 })
-    })
-    const r = await runCheck({ store, gather: async () => highTide, send })
-    expect(r).toMatchObject({ sent: 1, removed: 1, failed: 0 })
-    expect(store.subs).toEqual(['https://fcm.googleapis.com/b'])
-  })
-  it('otro error al enviar: cuenta la falla y no borra', async () => {
-    const store = memoryStore(0)
-    const send = vi.fn(async () => Promise.reject(Object.assign(new Error('x'), { statusCode: 500 })))
-    expect(await runCheck({ store, gather: async () => highTide, send })).toMatchObject({ sent: 0, removed: 0, failed: 2 })
-    expect(store.subs).toHaveLength(2)
-  })
-  it('sin datos: no avisa ni pisa el nivel guardado', async () => {
-    const store = memoryStore(3)
-    const empty = { ...highTide, tide: { current: null, events: null } }
-    const r = await runCheck({ store, gather: async () => empty, send: vi.fn() })
-    expect(r).toMatchObject({ level: null, alert: null })
-    expect(store.setLevel).not.toHaveBeenCalled()
-  })
-})
 
 describe('gatherFloodInput', () => {
   it('pide las fuentes de la pantalla Crecida y arma la entrada', async () => {

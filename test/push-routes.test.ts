@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_PREFS } from '@/lib/pushPrefs'
 
 const store = {
-  add: vi.fn(async () => 'added' as 'added' | 'full'),
+  save: vi.fn(async () => 'added' as 'added' | 'full'),
   remove: vi.fn(async () => {}),
   all: vi.fn(async () => []),
-  getLevel: vi.fn(async () => 0 as const),
-  setLevel: vi.fn(async () => {}),
+  setSide: vi.fn(async () => {}),
+  getLevelState: vi.fn(async () => null),
+  setLevelState: vi.fn(async () => {}),
 }
 let storeAvailable = true
 vi.mock('@/lib/server/pushStore', () => ({ redisStore: () => (storeAvailable ? store : null) }))
@@ -35,18 +37,28 @@ afterEach(() => {
 })
 
 describe('POST /api/push/subscribe', () => {
-  it('guarda una suscripción válida', async () => {
+  it('versión anterior (solo la suscripción): guarda con las preferencias por defecto', async () => {
     expect((await POST(post(sub))).status).toBe(201)
-    expect(store.add).toHaveBeenCalledWith(sub)
+    expect(store.save).toHaveBeenCalledWith({ sub, prefs: DEFAULT_PREFS })
+  })
+  it('guarda suscripción y preferencias', async () => {
+    const prefs = { levelAlerts: false, threshold: { enabled: true, meters: 2.2, up: true, down: false } }
+    expect((await POST(post({ subscription: sub, prefs }))).status).toBe(201)
+    expect(store.save).toHaveBeenCalledWith({ sub, prefs })
+  })
+  it('preferencias inválidas → 400', async () => {
+    const prefs = { levelAlerts: true, threshold: { enabled: true, meters: -3, up: true, down: true } }
+    expect((await POST(post({ subscription: sub, prefs }))).status).toBe(400)
+    expect(store.save).not.toHaveBeenCalled()
   })
   it('rechaza servicios de push no admitidos y JSON roto', async () => {
     expect((await POST(post({ ...sub, endpoint: 'https://evil.example.com/x' }))).status).toBe(400)
     expect((await POST(post('{no json'))).status).toBe(400)
     expect((await POST(post('x'.repeat(5000)))).status).toBe(400)
-    expect(store.add).not.toHaveBeenCalled()
+    expect(store.save).not.toHaveBeenCalled()
   })
   it('cupo completo → 503', async () => {
-    store.add.mockResolvedValueOnce('full')
+    store.save.mockResolvedValueOnce('full')
     expect((await POST(post(sub))).status).toBe(503)
   })
   it('sin configurar → 503', async () => {
@@ -73,7 +85,7 @@ describe('GET /api/push/check', () => {
   it('sin el secreto correcto → 401', async () => {
     expect((await check()).status).toBe(401)
     expect((await check('Bearer otro')).status).toBe(401)
-    expect(store.getLevel).not.toHaveBeenCalled()
+    expect(store.getLevelState).not.toHaveBeenCalled()
   })
   it('con el secreto: corre el chequeo', async () => {
     const res = await check('Bearer s3cret')

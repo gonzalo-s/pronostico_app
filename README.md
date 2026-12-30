@@ -72,7 +72,14 @@ Revisar el diff de `test/fixtures` antes de commitear. Si un test de contrato fa
 
 ## Alertas de crecida (push)
 
-Avisan cuando la evaluación de la pantalla Crecida sube a **Moderado** o más (una vez por nivel nuevo) y una vez cuando vuelve a bajar. Un workflow de GitHub Actions (`.github/workflows/flood-alerts.yml`) llama cada 30 min a `GET /api/push/check` con `Authorization: Bearer <CRON_SECRET>`; ese endpoint evalúa con `lib/flood.ts` (las mismas fuentes que la pantalla, `lib/server/floodCheck.ts`), compara con el último nivel guardado y envía con Web Push. Las suscripciones y el último nivel viven en Upstash Redis (`lib/server/pushStore.ts`, tope de 1000). Solo se aceptan suscripciones de los servicios de push de los navegadores (`lib/server/pushSubscription.ts`).
+Cada teléfono elige en Ajustes qué avisos quiere (se guardan con su suscripción):
+
+- **Evaluación de crecida (incluye pronóstico):** avisa cuando la evaluación de la pantalla Crecida sube a **Moderado** o más, y de nuevo si sube a un nivel mayor. El "bajó" se envía recién cuando el nivel queda por debajo de Moderado y pasaron al menos 12 h del último aviso de suba, para no repetir avisos si el pronóstico oscila (`decideLevel` en `lib/pushAlert.ts`). El texto separa lo **previsto** de lo **medido** (`evidence` de cada señal en `lib/flood.ts`).
+- **Mi umbral del río (San Fernando, INA):** solo con la altura **medida** (lectura de menos de 6 h). Avisa al cruzar el umbral hacia arriba y/o hacia abajo, según lo elegido; para "bajó" tiene que quedar 10 cm por debajo (`crossThreshold`).
+
+Cada tipo de aviso tiene su ícono (`public/icons/notify-*.png` en color y `badge-*.png` monocromo para la barra de estado; se generan con `node scripts/make-notification-icons.mjs`).
+
+Un workflow de GitHub Actions (`.github/workflows/flood-alerts.yml`) llama cada 30 min a `GET /api/push/check` con `Authorization: Bearer <CRON_SECRET>`; ese endpoint evalúa con las mismas fuentes que la pantalla (`lib/server/floodCheck.ts`) y envía con Web Push (`lib/server/pushCheck.ts`). Las suscripciones, sus preferencias y el último aviso viven en Upstash Redis (`lib/server/pushStore.ts`, tope de 1000). Solo se aceptan suscripciones de los servicios de push de los navegadores (`lib/server/pushSubscription.ts`).
 
 Mientras falte configuración, la tarjeta de Ajustes no aparece y el workflow se omite.
 

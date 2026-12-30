@@ -210,3 +210,47 @@ describe('fuentes sin datos recientes', () => {
     expect(evaluateFlood(base()).signals.every((x) => x.lastAt === undefined)).toBe(true)
   })
 })
+
+describe('evidencia medida / prevista', () => {
+  const ev = (r: ReturnType<typeof evaluateFlood>, key: string) => r.signals.find((s) => s.key === key)?.evidence ?? []
+  it('río: pronóstico sobre evacuación → previsto con altura y hora', () => {
+    const fc = {
+      issued_at: iso(-6), levels: { alert_m: 3, evacuation_m: 3.5, low_water_m: null },
+      points: [{ at: iso(7), main_m: 2.5, p05_m: 2, p25_m: 2.2, p75_m: 2.8, p95_m: 3.9 }],
+    }
+    const r = evaluateFlood(base({ river: { current: river(), forecast: fc as never } }))
+    expect(ev(r, 'river')).toEqual([{ basis: 'previsto', text: expect.stringMatching(/^río hasta 3,90 m el .+ \(banda alta del modelo\)$/) }])
+  })
+  it('río: lectura sobre alerta → medido', () => {
+    const r = evaluateFlood(base({ river: { current: river({ height_m: 3.2, official_level: 'alert' }), forecast: null } }))
+    expect(ev(r, 'river')).toEqual([{ basis: 'medido', text: 'río 3,20 m, sobre el nivel de alerta' }])
+  })
+  it('marea: lectura alta → medido; pleamar prevista alta → previsto', () => {
+    const events = [{ kind: 'high' as const, at: iso(5), height_m: 2.4 }]
+    const r = evaluateFlood(base({ tide: { current: tide(2.6), events } }))
+    expect(ev(r, 'tide')).toEqual([
+      { basis: 'medido', text: 'marea 2,60 m' },
+      { basis: 'previsto', text: expect.stringMatching(/^pleamar de 2,40 m el .+ \(2,65 m con margen\)$/) },
+    ])
+  })
+  it('aguas arriba alto → medido con las escalas', () => {
+    const r = evaluateFlood(base({ upstream: [
+      { name: 'Rosario', current: river({ at: iso(-5), level_band: 'above_p90' }) },
+      { name: 'Zárate', current: river({ at: iso(-5), level_band: 'above_p99' }) },
+      { name: 'Escobar', current: river({ at: iso(-5) }) },
+    ] }))
+    expect(ev(r, 'upstream')).toEqual([{ basis: 'medido', text: 'Paraná alto en Rosario y Zárate' }])
+  })
+  it('sudestada observada y prevista; lluvia prevista', () => {
+    const steps = [3, 6, 9, 12].map((h) => step(h, 135, 30, 15))
+    const r = evaluateFlood(base({ wind: { history: hist(8, 135, 30), steps } }))
+    expect(ev(r, 'wind')).toEqual([
+      { basis: 'medido', text: 'sudestada hace 8 h' },
+      { basis: 'previsto', text: '12 h de viento del SE en 48 h' },
+    ])
+    expect(ev(r, 'rain')).toEqual([{ basis: 'previsto', text: '60 mm de lluvia en 24 h' }])
+  })
+  it('señal inactiva: sin evidencia', () => {
+    expect(evaluateFlood(base()).signals.every((s) => (s.evidence ?? []).length === 0)).toBe(true)
+  })
+})
