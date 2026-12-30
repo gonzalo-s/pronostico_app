@@ -21,6 +21,8 @@ PWA mobile-first que muestra clima actual y pronóstico a 5 días con datos abie
 
 Para desarrollo local, crear `.env.local` (ignorado por git) con ambas. Nunca versionar ni imprimir la clave. Ver `.env.example`.
 
+Las alertas push usan variables propias: ver [Alertas de crecida → Configuración](#configuración). Sin ellas, la app funciona igual y las alertas quedan ocultas.
+
 ## Desarrollo
 
 ```bash
@@ -72,26 +74,101 @@ Revisar el diff de `test/fixtures` antes de commitear. Si un test de contrato fa
 
 ## Alertas de crecida (push)
 
-Cada teléfono elige en Ajustes qué avisos quiere (se guardan con su suscripción):
+Notificaciones en el teléfono sobre San Fernando, Tigre y Victoria. Se activan desde **Ajustes → Alertas de crecida**; cada teléfono elige qué quiere recibir.
 
-- **Evaluación de crecida (incluye pronóstico):** avisa cuando la evaluación de la pantalla Crecida sube a **Moderado** o más, y de nuevo si sube a un nivel mayor. El "bajó" se envía recién cuando el nivel queda por debajo de Moderado y pasaron al menos 12 h del último aviso de suba, para no repetir avisos si el pronóstico oscila (`decideLevel` en `lib/pushAlert.ts`). El texto separa lo **previsto** de lo **medido** (`evidence` de cada señal en `lib/flood.ts`).
-- **Mi umbral del río (San Fernando, INA):** solo con la altura **medida** (lectura de menos de 6 h). Avisa al cruzar el umbral hacia arriba y/o hacia abajo, según lo elegido; para "bajó" tiene que quedar 10 cm por debajo (`crossThreshold`).
+### Qué avisa
 
-Cada tipo de aviso tiene su ícono (`public/icons/notify-*.png` en color y `badge-*.png` monocromo para la barra de estado; se generan con `node scripts/make-notification-icons.mjs`).
+| Aviso | Cuándo | Ícono | Abre |
+|---|---|---|---|
+| **Posible crecida: {nivel}** | La evaluación de Crecida sube a **Moderado** o más (y otra vez si sube a un nivel mayor) | alerta roja | Crecida |
+| **Crecida: bajó a {nivel}** | Quedó por debajo de Moderado **y** pasaron al menos 12 h del último aviso de suba | tilde verde | Crecida |
+| **Río sobre tu umbral: X m** | La altura **medida** del río en San Fernando (INA) llega al umbral elegido | flecha arriba naranja | Mareas |
+| **Río bajo tu umbral: X m** | La altura medida queda **10 cm** por debajo del umbral | flecha abajo azul | Mareas |
 
-Dos programadores llaman cada 30 min a `GET /api/push/check`: un workflow de GitHub Actions (`.github/workflows/flood-alerts.yml`, minutos 7 y 37) y, como respaldo, Vercel Schedules (`vercel.json`, minutos 22 y 52; beta, en Hobby con hasta 15 min de demora y 5000 corridas por mes). Un candado en Redis (`push:lock`) evita que dos chequeos simultáneos dupliquen avisos. El endpoint se llama con `Authorization: Bearer <CRON_SECRET>` (Vercel lo envía solo); ese endpoint evalúa con las mismas fuentes que la pantalla (`lib/server/floodCheck.ts`) y envía con Web Push (`lib/server/pushCheck.ts`). Las suscripciones, sus preferencias y el último aviso viven en Upstash Redis (`lib/server/pushStore.ts`, tope de 1000). Solo se aceptan suscripciones de los servicios de push de los navegadores (`lib/server/pushSubscription.ts`).
+Preferencias por teléfono (`lib/pushPrefs.ts`): «Evaluación de crecida (incluye pronóstico)» (activada por defecto) y «Mi umbral del río» (altura en m, «cuando sube» y/o «cuando baja»; desactivado por defecto). Se guardan con la suscripción en el servidor y en el teléfono (`localStorage`, `pronostico:pushPrefs`).
 
-Mientras falte configuración, la tarjeta de Ajustes no aparece y el workflow se omite.
+### Cómo se decide
+
+- **Nivel** (`evaluateFlood` en `lib/flood.ts`, la misma lógica que la pantalla Crecida): severidad base por marea y río, más agravantes (sudestada, lluvia, Paraná aguas arriba). Los umbrales son provisorios.
+- **Previsto / medido:** cada señal activa guarda su `evidence`; el aviso las separa. Ej.: «Previsto: río hasta 3,90 m el 31/12, 01:00 (banda alta del modelo). Medido: Paraná alto en Rosario y Zárate.»
+
+  | Fuente | Medido | Previsto |
+  |---|---|---|
+  | Marea (SHN) | Lectura del mareógrafo (< 6 h) | Pleamar en 24 h + 0,25 m de margen |
+  | Río (INA) | Altura actual vs. alerta/evacuación | Banda alta (p95) del modelo |
+  | Sudestada (SMN) | ≥ 6 h de viento SE ≥ 20 km/h | ≥ 12 h previstas en 48 h |
+  | Lluvia (SMN) | — | ≥ 20 mm/24 h o ≥ 50 mm/72 h |
+  | Paraná aguas arriba (INA) | Escalas sobre el p90 del día | — |
+
+- **Sin repeticiones** (`decideLevel` en `lib/pushAlert.ts`): el estado guarda el último aviso enviado. Mismo nivel o menor (pero Moderado+) → nada. Nivel mayor → aviso inmediato. «Bajó» espera 12 h desde el último aviso de suba, así un pronóstico que oscila no manda suba/bajó/suba. Sin datos → nada (una fuente caída no es una mejora).
+- **Umbral propio** (`crossThreshold`): solo con la altura **medida** del INA (lectura de < 6 h), nunca con el pronóstico. Por teléfono se guarda de qué lado quedó la última lectura; al guardar un umbral nuevo se reinicia (si el río ya está arriba, avisa en el siguiente chequeo).
+
+### Cómo funciona
+
+```
+Teléfono ──POST /api/push/subscribe──▶ Upstash Redis (suscripción + preferencias)
+GitHub Actions (:07, :37) ─┐
+Vercel Schedules (:22, :52)┴─GET /api/push/check (Bearer CRON_SECRET)
+        └─▶ API /v1 (mismas fuentes que Crecida) ─▶ evaluateFlood + umbrales ─▶ Web Push ─▶ service worker ─▶ notificación
+```
+
+- `POST /api/push/subscribe` — cuerpo `{ subscription, prefs }` (también acepta solo la suscripción: versión anterior de la app). Alta o actualización. 201 ok; 400 suscripción o preferencias inválidas; 503 sin configurar o cupo lleno (1000). Solo admite servicios de push de navegadores (FCM, Mozilla, Apple, Windows), para que el servidor no pueda usarse para llamar URLs arbitrarias.
+- `DELETE /api/push/subscribe` — cuerpo `{ endpoint }`. 204.
+- `GET /api/push/check` — exige `Authorization: Bearer <CRON_SECRET>` (401 si no; 503 si falta configuración). Responde `{ previous, level, alert, threshold, sent, removed, failed }`, o `{ skipped: true }` si otro chequeo está en curso. Borra las suscripciones que el navegador dio de baja (404/410).
+- **Service worker** (`public/sw.js`): eventos `push` y `notificationclick`; solo acepta íconos `/icons/*.png` y URLs del propio sitio.
+
+### Programación
+
+- **GitHub Actions** (`.github/workflows/flood-alerts.yml`): minutos 7 y 37, gratis en repo público. GitHub puede demorar u omitir corridas, y desactiva los workflows programados tras 60 días sin actividad en el repo (reactivar desde Actions).
+- **Vercel Schedules** (`vercel.json`, respaldo): minutos 22 y 52. En beta; en Hobby, hasta 15 min de demora y 5000 corridas/mes (se usan ~1500). Vercel envía el `CRON_SECRET` solo. Las previews también lo ejecutan, pero sin `CRON_SECRET` responden 503 sin hacer nada.
+- **Candado** (`push:lock`, vence a los 2 min): si coinciden dos chequeos, el segundo no hace nada; evita avisos duplicados.
+
+### Datos en Redis
+
+| Clave | Contenido |
+|---|---|
+| `push:subs` | Hash: endpoint → `{ sub, prefs, side }` (JSON). Las entradas del formato anterior (solo `sub`) se leen con las preferencias por defecto. |
+| `push:levelState` | Último aviso de nivel: `{ kind: 'rise' \| 'clear', level, at }`. Reemplaza a `push:level` (se migra solo). |
+| `push:lock` | Candado del chequeo. |
+
+### Configuración
 
 | Variable (Vercel, Production) | Contenido |
 |---|---|
-| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Clave VAPID pública (se incluye en la app al compilar) |
-| `VAPID_PRIVATE_KEY` | Clave VAPID privada (solo servidor) |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Clave VAPID pública. Variable común (no Sensitive): el navegador la necesita y se incluye al compilar. |
+| `VAPID_PRIVATE_KEY` | Clave VAPID privada (Sensitive, solo servidor) |
 | `VAPID_SUBJECT` | Opcional: `mailto:` o URL de contacto; por defecto la URL de la app |
-| `CRON_SECRET` | Secreto compartido con el workflow (también como secret `CRON_SECRET` del repo en GitHub) |
-| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Los crea la integración de Upstash for Redis en Vercel (también sirven `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) |
+| `CRON_SECRET` | Secreto compartido (Sensitive). El mismo valor como secret `CRON_SECRET` del repo en GitHub. |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Los crea la integración Upstash for Redis de Vercel (también sirven `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) |
 
-Puesta en marcha (una vez): crear la base Upstash for Redis desde Vercel → Storage/Marketplace y conectarla al proyecto; generar las claves con `npx web-push generate-vapid-keys` y cargarlas en Vercel; generar un secreto (`openssl rand -hex 32`) y cargarlo como `CRON_SECRET` en Vercel y en GitHub (Settings → Secrets and variables → Actions); redeployar. Probar con "Run workflow" en la pestaña Actions. En iPhone las alertas solo funcionan con la app instalada en la pantalla de inicio. GitHub desactiva los workflows programados de repos públicos tras 60 días sin actividad: si pasa, reactivarlo desde Actions.
+Puesta en marcha: crear Upstash for Redis desde Vercel → Storage y conectarla al proyecto; `npx web-push generate-vapid-keys` y cargar las dos claves (generarlas **una sola vez**: otras claves invalidan las suscripciones existentes); generar `CRON_SECRET` (`openssl rand -hex 32`) y cargarlo en Vercel y en GitHub; **redeployar** (las variables nuevas solo aplican a deploys nuevos). Mientras falte configuración, la tarjeta de Ajustes no aparece y el chequeo responde 503.
+
+### Operación y pruebas
+
+- **Probar a mano:** Actions → «Alertas de crecida» → Run workflow; el log muestra la respuesta del chequeo.
+- **Logs** (Vercel → Logs, ruta `/api/push/check`): `alertas: nivel 3 → 3, aviso no, umbral 0, enviados 0`.
+- **Reenviar el aviso de nivel** (para probar): borrar `push:levelState` en Vercel → Storage → Browser; el siguiente chequeo lo trata como nuevo.
+- **Ver suscripciones:** `push:subs` en el mismo Browser.
+- **Íconos:** `node scripts/make-notification-icons.mjs` regenera `public/icons/notify-*.png` (color) y `badge-*.png` (monocromo, barra de estado de Android).
+- **iPhone:** las notificaciones web solo funcionan con la app instalada en la pantalla de inicio.
+
+## Frescura de los datos
+
+Un dato nuevo pasa por varias capas antes de verse o de generar un aviso:
+
+| Capa | Demora máxima | Dónde |
+|---|---|---|
+| Publicación de la fuente | INA: pocas veces por día · SMN: ~1 h · SHN: minutos (hoy caído) | — |
+| Ingesta de la API | cada 2 h (minuto 17 UTC) + respaldo diario | repo `pronostico` |
+| Caché del proxy | río y marea: 1 min (+1 min sirviendo la anterior); resto: 5 min (+10) | `app/api/smn/[...path]/route.ts` |
+| App abierta | se vuelve a pedir cada 5 min con la pantalla visible (`lib/liveRefresh.ts`), y al volver a la app o tirar hacia abajo | hooks de `features/*` |
+| Alertas | chequeo cada ~30 min (+ hasta 15 min de demora de Vercel) | `vercel.json`, workflow |
+
+El cuello de botella es la ingesta de la API. **Recomendado en la API:** al terminar cada ingesta, llamar al chequeo para que las alertas salgan minutos después del dato nuevo:
+
+```bash
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://pronostico-sml.vercel.app/api/push/check
+```
 
 ## Despliegue (Vercel)
 
@@ -99,7 +176,7 @@ Crear un proyecto en Vercel apuntando a este repo, con `main` como rama de produ
 
 ## Estado y próximos pasos
 
-**Estado:** v1 publicada en Vercel (`https://pronostico-sml.vercel.app/`) y verificada contra la API real. Incluye íconos del clima, viento con flecha (norte arriba) y el sudeste en rojo, íconos de lluvia por cantidad, altitud y distancia de la estación, botón "Usar mi ubicación" (`/stations/nearest`) y pestaña Histórico (gráfico por período y métrica); 259 tests, `typecheck` y `build` ok. Repo: `gonzalo-s/pronostico_app` (público; nunca commitear claves).
+**Estado:** publicada en Vercel (`https://pronostico-sml.vercel.app/`), verificada contra la API real. Pantallas: Clima (con próximas 24 h), Histórico, Mareas (marea y río con pronóstico del INA), Crecida (evaluación con fuentes y antigüedad) y Ajustes (alertas push, versión, compartir). Datos guardados en el teléfono para abrir al instante, actualización automática cada 5 min y alertas push con umbral propio. CI en cada PR. Repo: `gonzalo-s/pronostico_app` (público; nunca commitear claves).
 
 **Pendiente, en orden:**
 
@@ -110,7 +187,7 @@ Crear un proyecto en Vercel apuntando a este repo, con `main` como rama de produ
 **Mejoras menores identificadas (no bloqueantes):**
 
 - Service worker: sin fallback ante 5xx o timeout del upstream; caché de `/icons` y de chunks viejos sin versionado.
-- Accesibilidad: `BottomSheet` sin trampa de foco; no hay `h1`.
+- Accesibilidad: la pantalla Clima no tiene `h1`.
 - La etiqueta "Sensación" no aclara que `feels_like_c` no está documentado por el SMN.
 - Lista de estaciones vacía: no muestra mensaje.
 - `refresh-fixtures` sin timeout ni verificación de https; `titleCase` no trata apóstrofes; algunos tests de borde son finos.

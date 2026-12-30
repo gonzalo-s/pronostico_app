@@ -1,6 +1,7 @@
 'use client'
 
 import { useQueries } from '@tanstack/react-query'
+import { liveQuery } from '@/lib/liveRefresh'
 import { getRiverCurrent } from '@/lib/api'
 import type { RiverStation } from '@/lib/schemas'
 import { UPSTREAM_NAMES } from '@/lib/floodSources'
@@ -16,7 +17,7 @@ export function useUpstreamRivers(stations: RiverStation[] | undefined) {
   })
   const results = useQueries({
     queries: found.map((s) => ({
-      queryKey: ['river-current', s.id],
+      ...liveQuery, queryKey: ['river-current', s.id],
       queryFn: () => getRiverCurrent(s.id),
       staleTime: FIVE_MIN_MS,
     })),

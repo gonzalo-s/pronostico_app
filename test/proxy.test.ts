@@ -59,6 +59,16 @@ describe('GET /api/smn/[...path]', () => {
     expect(JSON.stringify([...res.headers])).not.toContain('secret-test-key')
   })
 
+  it('río y marea: caché corta (1 min) para que las lecturas nuevas lleguen rápido', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"data":1}', { status: 200 })))
+    for (const path of [['rivers', 'stations', '5', 'current'], ['tides', 'stations', '2', 'current']]) {
+      const cc = (await call(path)).headers.get('cache-control')
+      expect(cc).toContain('s-maxage=60')
+      expect(cc).toContain('stale-while-revalidate=60')
+    }
+    expect((await call(['rivers', 'stations'])).headers.get('cache-control')).toContain('s-maxage=300')
+  })
+
   it('no sigue redirects del upstream (redirect: error)', async () => {
     const fetchMock = vi.fn(async () => new Response('{"data":1}', { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)

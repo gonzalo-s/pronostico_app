@@ -1,6 +1,7 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
+import { liveQuery } from '@/lib/liveRefresh'
 import { getRiverCurrent, getRiverForecast, getRiverHeights, getRiverStations } from '@/lib/api'
 import { RIVER_STATION_NAME } from '@/lib/floodSources'
 import { findRiverStation } from '@/lib/rivers'
@@ -20,7 +21,7 @@ export function useRiverStation() {
 
 export const useRiverCurrent = (id: number | null) =>
   useQuery({
-    queryKey: ['river-current', id],
+    ...liveQuery, queryKey: ['river-current', id],
     queryFn: () => getRiverCurrent(id as number),
     enabled: id !== null,
     staleTime: FIVE_MIN_MS,
@@ -29,7 +30,7 @@ export const useRiverCurrent = (id: number | null) =>
 // Solo se pide si la estación tiene corrida (`has_forecast`): el resto responde 404
 export const useRiverForecast = (id: number | null, enabled: boolean) =>
   useQuery({
-    queryKey: ['river-forecast', id],
+    ...liveQuery, queryKey: ['river-forecast', id],
     queryFn: () => getRiverForecast(id as number),
     enabled: id !== null && enabled,
     staleTime: FIVE_MIN_MS,
@@ -37,7 +38,7 @@ export const useRiverForecast = (id: number | null, enabled: boolean) =>
 
 export const useRiverHeights = (id: number | null, enabled: boolean) =>
   useQuery({
-    queryKey: ['river-heights', id, '48h'],
+    ...liveQuery, queryKey: ['river-heights', id, '48h'],
     queryFn: () => getRiverHeights(id as number, '48h'),
     enabled: id !== null && enabled,
     staleTime: FIVE_MIN_MS,
