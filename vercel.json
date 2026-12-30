@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "schedules": {
     "flood-alerts": {
-      "schedule": "22,52 * * * *",
+      "schedule": "37 1-22/3 * * *",
       "path": "/api/push/check",
       "requestMethod": "GET"
     }

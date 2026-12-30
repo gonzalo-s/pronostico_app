@@ -1,10 +1,10 @@
 name: Alertas de crecida
 
-# Cada 30 min le pide a la app que evalúe la crecida y, si corresponde, avise por push.
-# GitHub puede demorar u omitir corridas programadas; para alertas que anticipan horas alcanza.
+# Respaldo cada 3 h: el disparador principal es cron-job.org (minutos 7 y 37, justo después de la ingesta de la API,
+# para que la base de datos se despierte una sola vez). GitHub puede demorar u omitir corridas programadas.
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    - cron: '7 */3 * * *'
   workflow_dispatch:
 
 permissions: {}

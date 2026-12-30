@@ -1,13 +1,11 @@
+import { secondsUntilFreshData } from '@/lib/cacheWindow'
 import { HISTORY_ROUTE, historyQuery, isAllowedPath, nearestQuery } from '@/lib/proxyAllowlist'
 
 const UPSTREAM_TIMEOUT_MS = 10_000
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' }
-// Lecturas de río y marea: caché corta para que una lectura nueva llegue en ~1 min; el resto cambia poco
-const LIVE_ROUTE = /^(rivers|tides)\/stations\/\d+\//
-const cacheControl = (route: string) =>
-  LIVE_ROUTE.test(route)
-    ? 'public, s-maxage=60, stale-while-revalidate=60'
-    : 'public, s-maxage=300, stale-while-revalidate=600'
+// La caché vence justo después de cada ingesta de la API (ver lib/cacheWindow.ts): entre ingestas los datos no
+// cambian, y así los pedidos de la app no despiertan la base de datos. Corta revalidación en segundo plano.
+const cacheControl = (now: number) => `public, s-maxage=${secondsUntilFreshData(now)}, stale-while-revalidate=60`
 
 function errorResponse(status: number, code: string, message: string): Response {
   return new Response(JSON.stringify({ error: { code, message } }), { status, headers: JSON_HEADERS })
@@ -49,7 +47,7 @@ export async function GET(
     if (upstream.status === 200) {
       return new Response(await upstream.text(), {
         status: 200,
-        headers: { ...JSON_HEADERS, 'cache-control': cacheControl(route) },
+        headers: { ...JSON_HEADERS, 'cache-control': cacheControl(Date.now()) },
       })
     }
     if (upstream.status === 404) {
