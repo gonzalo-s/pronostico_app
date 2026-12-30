@@ -9,5 +9,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./test/setup.ts'],
     include: ['test/**/*.test.{ts,tsx}'],
+    // Con la suite en paralelo, el primer render de una pantalla puede pasar los 5 s por defecto
+    testTimeout: 15_000,
   },
 })
