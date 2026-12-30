@@ -107,8 +107,9 @@ Preferencias por teléfono (`lib/pushPrefs.ts`): «Evaluación de crecida (inclu
 
 ```
 Teléfono ──POST /api/push/subscribe──▶ Upstash Redis (suscripción + preferencias)
-GitHub Actions (:07, :37) ─┐
-Vercel Schedules (:22, :52)┴─GET /api/push/check (Bearer CRON_SECRET)
+cron-job.org (:07, :37) ──────┐
+GitHub Actions (c/3 h, :07) ──┤
+Vercel Schedules (c/3 h, :37) ┴─GET /api/push/check (Bearer CRON_SECRET)
         └─▶ API /v1 (mismas fuentes que Crecida) ─▶ evaluateFlood + umbrales ─▶ Web Push ─▶ service worker ─▶ notificación
 ```
 
@@ -119,8 +120,9 @@ Vercel Schedules (:22, :52)┴─GET /api/push/check (Bearer CRON_SECRET)
 
 ### Programación
 
-- **GitHub Actions** (`.github/workflows/flood-alerts.yml`): minutos 7 y 37, gratis en repo público. GitHub puede demorar u omitir corridas, y desactiva los workflows programados tras 60 días sin actividad en el repo (reactivar desde Actions).
-- **Vercel Schedules** (`vercel.json`, respaldo): minutos 22 y 52. En beta; en Hobby, hasta 15 min de demora y 5000 corridas/mes (se usan ~1500). Vercel envía el `CRON_SECRET` solo. Las previews también lo ejecutan, pero sin `CRON_SECRET` responden 503 sin hacer nada.
+- **cron-job.org** (principal, configurado fuera del repo): `GET /api/push/check` con `Authorization: Bearer <CRON_SECRET>`, minutos 7 y 37 (UTC), dos minutos después de la ingesta de la API (:05 y :35). Así el chequeo cae en la misma ventana en que la base de datos (Neon) ya está despierta por la ingesta: cada despertar la deja encendida ~5 min y el plan gratis tiene un cupo mensual de horas.
+- **GitHub Actions** (`.github/workflows/flood-alerts.yml`, respaldo): cada 3 h al minuto 7, gratis en repo público. GitHub puede demorar u omitir corridas, y desactiva los workflows programados tras 60 días sin actividad en el repo (reactivar desde Actions).
+- **Vercel Schedules** (`vercel.json`, respaldo): cada 3 h al minuto 37 (01:37, 04:37, … UTC), intercalado con GitHub. En beta; en Hobby, hasta 15 min de demora y 5000 corridas/mes (se usan ~240). Vercel envía el `CRON_SECRET` solo. Las previews también lo ejecutan, pero sin `CRON_SECRET` responden 503 sin hacer nada.
 - **Candado** (`push:lock`, vence a los 2 min): si coinciden dos chequeos, el segundo no hace nada; evita avisos duplicados.
 
 ### Datos en Redis
@@ -159,16 +161,12 @@ Un dato nuevo pasa por varias capas antes de verse o de generar un aviso:
 | Capa | Demora máxima | Dónde |
 |---|---|---|
 | Publicación de la fuente | INA: pocas veces por día · SMN: ~1 h · SHN: minutos (hoy caído) | — |
-| Ingesta de la API | cada 2 h (minuto 17 UTC) + respaldo diario | repo `pronostico` |
-| Caché del proxy | río y marea: 1 min (+1 min sirviendo la anterior); resto: 5 min (+10) | `app/api/smn/[...path]/route.ts` |
+| Ingesta de la API | cada 30 min (minutos 5 y 35, cron-job.org) + respaldos | repo `pronostico_api` |
+| Caché del proxy | hasta el minuto 8 o 38, justo después de la próxima ingesta (+1 min sirviendo la anterior); mínimo 30 s. Entre ingestas los datos no cambian, y así la app no despierta la base de datos | `lib/cacheWindow.ts`, `app/api/smn/[...path]/route.ts` |
 | App abierta | se vuelve a pedir cada 5 min con la pantalla visible (`lib/liveRefresh.ts`), y al volver a la app o tirar hacia abajo | hooks de `features/*` |
-| Alertas | chequeo cada ~30 min (+ hasta 15 min de demora de Vercel) | `vercel.json`, workflow |
+| Alertas | chequeo a los minutos 7 y 37, después de cada ingesta (cron-job.org); respaldos cada 3 h | cron-job.org, `vercel.json`, workflow |
 
-El cuello de botella es la ingesta de la API. **Recomendado en la API:** al terminar cada ingesta, llamar al chequeo para que las alertas salgan minutos después del dato nuevo:
-
-```bash
-curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://pronostico-sml.vercel.app/api/push/check
-```
+El cuello de botella es la ingesta de la API (cada 30 min). El chequeo de alertas corre 2 minutos después de cada ingesta, así las alertas salen poco después del dato nuevo y la base de datos se despierta una sola vez por ventana. Si cambia el horario de la ingesta, cambiar también el del chequeo en cron-job.org y `FRESH_DATA_MINUTES` en `lib/cacheWindow.ts`.
 
 ## Despliegue (Vercel)
 
