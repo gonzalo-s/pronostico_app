@@ -2,13 +2,12 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { getRiverCurrent, getRiverForecast, getRiverHeights, getRiverStations } from '@/lib/api'
+import { RIVER_STATION_NAME } from '@/lib/floodSources'
 import { findRiverStation } from '@/lib/rivers'
 
 const DAY_MS = 24 * 3600_000
 const FIVE_MIN_MS = 5 * 60_000
 
-// Escala del río que representa la zona de Tigre, San Fernando y Victoria
-const RIVER_STATION_NAME = 'San Fernando'
 
 export const useRiverStations = () =>
   useQuery({ queryKey: ['river-stations'], queryFn: getRiverStations, staleTime: DAY_MS })

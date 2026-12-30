@@ -1,0 +1,30 @@
+name: Alertas de crecida
+
+# Cada 30 min le pide a la app que evalúe la crecida y, si corresponde, avise por push.
+# GitHub puede demorar u omitir corridas programadas; para alertas que anticipan horas alcanza.
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: flood-alerts
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluar y notificar
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: https://pronostico-sml.vercel.app
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::notice::CRON_SECRET no está configurado: se omite el chequeo"
+            exit 0
+          fi
+          curl -fsS --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/push/check"

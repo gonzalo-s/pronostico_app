@@ -7,7 +7,9 @@ const ORIGIN = 'https://app.test'
 
 type Req = { method: string; url: string; mode: string }
 
-function loadWorker(network: (req: Req) => Promise<Response>) {
+type Win = { url: string; focus: ReturnType<typeof vi.fn>; navigate: ReturnType<typeof vi.fn> }
+
+function loadWorker(network: (req: Req) => Promise<Response>, windows: Win[] = []) {
   const stores = new Map<string, Map<string, Response>>()
   const open = async (name: string) => {
     if (!stores.has(name)) stores.set(name, new Map())
@@ -24,7 +26,12 @@ function loadWorker(network: (req: Req) => Promise<Response>) {
     location: { origin: ORIGIN },
     addEventListener: (type: string, fn: (e: unknown) => void) => (handlers[type] = fn),
     skipWaiting: async () => {},
-    clients: { claim: async () => {} },
+    clients: {
+      claim: async () => {},
+      matchAll: vi.fn(async () => windows),
+      openWindow: vi.fn(async () => null),
+    },
+    registration: { showNotification: vi.fn(async () => {}) },
   }
   new Function('self', 'caches', 'fetch', SOURCE)(self, caches, network)
 
@@ -46,6 +53,18 @@ function loadWorker(network: (req: Req) => Promise<Response>) {
       return response
     },
     settle: () => Promise.all(pending),
+    self,
+    push(data: unknown) {
+      handlers.push({
+        data: data === undefined ? null : { json: () => (typeof data === 'string' ? JSON.parse(data) : data) },
+        waitUntil: (p: Promise<unknown>) => pending.push(p),
+      })
+    },
+    click(url?: string) {
+      const notification = { data: url === undefined ? {} : { url }, close: vi.fn() }
+      handlers.notificationclick({ notification, waitUntil: (p: Promise<unknown>) => pending.push(p) })
+      return notification
+    },
   }
 }
 
@@ -100,5 +119,39 @@ describe('service worker', () => {
   it('API sin red y sin caché: falla', async () => {
     const sw = loadWorker(async () => Promise.reject(new TypeError('offline')))
     await expect(sw.request('/api/smn/stations')!).rejects.toThrow('offline')
+  })
+
+  it('push: muestra la notificación con el texto recibido', async () => {
+    const sw = loadWorker(never)
+    sw.push({ title: 'Posible crecida: Moderado', body: 'Señales: Río', url: '/crecida', tag: 'crecida' })
+    await sw.settle()
+    expect(sw.self.registration.showNotification).toHaveBeenCalledWith(
+      'Posible crecida: Moderado',
+      expect.objectContaining({ body: 'Señales: Río', tag: 'crecida', data: { url: '/crecida' } }),
+    )
+  })
+
+  it('push sin datos legibles: notificación genérica', async () => {
+    const sw = loadWorker(never)
+    sw.push('{roto')
+    await sw.settle()
+    expect(sw.self.registration.showNotification).toHaveBeenCalledWith('Pronóstico', expect.objectContaining({ data: { url: '/crecida' } }))
+  })
+
+  it('tocar la notificación: lleva una ventana abierta a Crecida', async () => {
+    const win = { url: ORIGIN + '/', focus: vi.fn(async () => win), navigate: vi.fn(async () => win) }
+    const sw = loadWorker(never, [win])
+    const n = sw.click('/crecida')
+    await sw.settle()
+    expect(n.close).toHaveBeenCalled()
+    expect(win.navigate).toHaveBeenCalledWith(ORIGIN + '/crecida')
+    expect(win.focus).toHaveBeenCalled()
+  })
+
+  it('tocar la notificación sin ventanas: abre una; nunca otro sitio', async () => {
+    const sw = loadWorker(never)
+    sw.click('https://evil.example.com/x')
+    await sw.settle()
+    expect(sw.self.clients.openWindow).toHaveBeenCalledWith(ORIGIN + '/crecida')
   })
 })
