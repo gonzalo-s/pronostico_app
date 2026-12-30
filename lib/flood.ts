@@ -1,4 +1,4 @@
-import { formatDateTime, formatHeight } from '@/lib/format'
+import { formatAge, formatDateTime, formatHeight } from '@/lib/format'
 import type { ForecastStep, HistoryPoint, RiverCurrent, RiverForecast, TideCurrent, TideEvent } from '@/lib/schemas'
 import { bandText } from '@/lib/rivers'
 
@@ -32,6 +32,8 @@ export interface Signal {
   title: string
   state: SignalState
   lines: string[]
+  /** Solo en 'nodata': hora de la última lectura conocida (vieja), o null si nunca hubo */
+  lastAt?: string | null
 }
 
 export interface FloodInput {
@@ -58,6 +60,14 @@ const fresh = (iso: string, now: number, hours: number) => {
 }
 const comma = (n: number, d = 0) => n.toFixed(d).replace('.', ',')
 
+/** Señal sin datos recientes; si hubo una lectura vieja, dice cuándo fue */
+function noData(key: SignalKey, title: string, lastAt: string | null, now: number): Signal {
+  const line = lastAt
+    ? `Última lectura del ${formatDateTime(lastAt)} (${formatAge(lastAt, new Date(now))})`
+    : 'Sin lecturas'
+  return { key, title, state: 'nodata', lines: [line], lastAt }
+}
+
 const isSE = (dir: number | null, kmh: number | null) =>
   dir !== null && kmh !== null && dir >= FLOOD.seSector[0] && dir <= FLOOD.seSector[1] && kmh >= FLOOD.seMinKmh
 
@@ -75,7 +85,7 @@ function evalTide({ now, tide }: FloodInput): Part {
     .filter((e) => e.kind === 'high' && Date.parse(e.at) >= now && Date.parse(e.at) <= now + 24 * HOUR)
     .sort((a, b) => b.height_m - a.height_m)[0]
   if (!current && !nextHigh) {
-    return { signal: { key: 'tide', title: 'Marea (SHN)', state: 'nodata', lines: ['Sin lectura reciente'] }, severity: 0, high: false }
+    return { signal: noData('tide', 'Marea (SHN)', tide.current?.at ?? null, now), severity: 0, high: false }
   }
   const lines: string[] = []
   let effective = 0
@@ -104,7 +114,7 @@ function evalRiver({ now, river }: FloodInput): Part {
   const current = river.current && fresh(river.current.updated_at, now, FLOOD.staleHours) ? river.current : null
   const fc = river.forecast
   if (!current && !fc) {
-    return { signal: { key: 'river', title: 'Río en San Fernando (INA)', state: 'nodata', lines: ['Sin lectura reciente'] }, severity: 0, high: false }
+    return { signal: noData('river', 'Río en San Fernando (INA)', river.current?.at ?? null, now), severity: 0, high: false }
   }
   const lines: string[] = []
   let severity = 0
@@ -201,7 +211,13 @@ function evalRain({ now, wind }: FloodInput): Signal {
 
 function evalUpstream({ now, upstream }: FloodInput): Signal {
   const rows = upstream.filter((u) => fresh(u.current.at, now, FLOOD.upstreamStaleHours))
-  if (rows.length === 0) return { key: 'upstream', title: 'Paraná aguas arriba (INA)', state: 'nodata', lines: ['Sin lecturas recientes'] }
+  if (rows.length === 0) {
+    const latest = upstream.reduce<string | null>(
+      (m, u) => (m === null || Date.parse(u.current.at) > Date.parse(m) ? u.current.at : m),
+      null,
+    )
+    return noData('upstream', 'Paraná aguas arriba (INA)', latest, now)
+  }
   const lines = rows.map((u) => {
     const band = u.current.level_band
     const txt = band === 'above_p99' ? 'sobre el p99 del día' : band === 'above_p90' ? 'sobre el p90 del día' : band === 'normal' ? 'dentro de lo habitual' : 'sin referencia'

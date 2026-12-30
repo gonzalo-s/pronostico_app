@@ -82,6 +82,16 @@ export function isSoutheast(dir: string | null): boolean {
   return t === 'sudeste' || t === 'se'
 }
 
+/** Antigüedad aproximada: "hace 45 min", "hace 7 h", "hace 30 días" */
+export function formatAge(iso: string, now: Date): string {
+  const min = Math.max(0, Math.floor((now.getTime() - Date.parse(iso)) / 60_000))
+  if (min < 60) return `hace ${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 24) return `hace ${h} h`
+  const d = Math.floor(h / 24)
+  return `hace ${d} ${d === 1 ? 'día' : 'días'}`
+}
+
 export function isStale(updatedAt: string | null, now: Date, hours = 6): boolean {
   return updatedAt !== null && now.getTime() - Date.parse(updatedAt) > hours * 3600_000
 }

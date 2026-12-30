@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   EMPTY, artDate, compass, formatDateTime, formatDayLabel, formatTemp, formatTime,
-  formatAltitude, formatDistance, formatValue, isDaytime, isStale, titleCase, todayArt, windText,
+  formatAge, formatAltitude, formatDistance, formatValue, isDaytime, isStale, titleCase, todayArt, windText,
 } from '@/lib/format'
 
 describe('formatValue / formatTemp', () => {
@@ -95,4 +95,13 @@ describe('formatAltitude / formatDistance', () => {
     expect(formatDistance(45)).toBe('A 45,0 km de vos')
     expect(formatDistance(0.4)).toBe('A menos de 1 km de vos')
   })
+})
+
+describe('formatAge', () => {
+  const now = new Date('2026-11-30T12:00:00Z')
+  const before = (min: number) => new Date(now.getTime() - min * 60_000).toISOString()
+  it('menos de una hora → minutos', () => expect(formatAge(before(45), now)).toBe('hace 45 min'))
+  it('horas', () => expect(formatAge(before(7 * 60 + 10), now)).toBe('hace 7 h'))
+  it('un día', () => expect(formatAge(before(30 * 60), now)).toBe('hace 1 día'))
+  it('varios días', () => expect(formatAge(before(30 * 24 * 60), now)).toBe('hace 30 días'))
 })
