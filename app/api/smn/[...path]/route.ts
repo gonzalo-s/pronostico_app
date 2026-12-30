@@ -2,6 +2,12 @@ import { HISTORY_ROUTE, historyQuery, isAllowedPath, nearestQuery } from '@/lib/
 
 const UPSTREAM_TIMEOUT_MS = 10_000
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' }
+// Lecturas de río y marea: caché corta para que una lectura nueva llegue en ~1 min; el resto cambia poco
+const LIVE_ROUTE = /^(rivers|tides)\/stations\/\d+\//
+const cacheControl = (route: string) =>
+  LIVE_ROUTE.test(route)
+    ? 'public, s-maxage=60, stale-while-revalidate=60'
+    : 'public, s-maxage=300, stale-while-revalidate=600'
 
 function errorResponse(status: number, code: string, message: string): Response {
   return new Response(JSON.stringify({ error: { code, message } }), { status, headers: JSON_HEADERS })
@@ -43,7 +49,7 @@ export async function GET(
     if (upstream.status === 200) {
       return new Response(await upstream.text(), {
         status: 200,
-        headers: { ...JSON_HEADERS, 'cache-control': 'public, s-maxage=300, stale-while-revalidate=600' },
+        headers: { ...JSON_HEADERS, 'cache-control': cacheControl(route) },
       })
     }
     if (upstream.status === 404) {
