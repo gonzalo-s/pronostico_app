@@ -78,6 +78,16 @@ describe('BottomNav', () => {
     const { container } = render(<BottomNav tabs={[{ href: '/', label: 'Clima' }]} />)
     expect(container).toBeEmptyDOMElement()
   })
+  it('las pestañas principales llevan ícono y texto visible', () => {
+    const { container } = render(<BottomNav />)
+    for (const name of ['Clima', 'Histórico', 'Mareas', 'Crecida']) {
+      const link = screen.getByRole('link', { name })
+      expect(link.querySelector('svg')).not.toBeNull()
+      expect(link).toHaveTextContent(name)
+    }
+    expect(screen.getByRole('link', { name: 'Ajustes' }).textContent).toBe('')
+    expect(container.querySelectorAll('svg')).toHaveLength(5)
+  })
   it('con varias pestañas marca la actual', () => {
     render(<BottomNav tabs={[{ href: '/', label: 'Clima' }, { href: '/history', label: 'Histórico' }]} />)
     expect(screen.getByRole('link', { name: 'Clima' })).toHaveAttribute('aria-current', 'page')

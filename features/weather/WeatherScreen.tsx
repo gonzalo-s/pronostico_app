@@ -10,6 +10,7 @@ import { formatDateTime, isStale, todayArt } from '@/lib/format'
 import { useOnline } from '@/lib/useOnline'
 import { CurrentCard } from './CurrentCard'
 import { ForecastDays } from './ForecastDays'
+import { HourlyStrip } from './HourlyStrip'
 import { StationBar } from './StationBar'
 import { errorMessage, refreshErrorMessage } from './errorMessage'
 import { useActiveStation, useCurrent, useForecast } from './hooks'
@@ -77,6 +78,7 @@ export function WeatherScreen() {
           {renderQuery(forecastQ, 260, (data) => (
             <>
               {isStale(data.meta.updated_at, now) && <StaleBanner updatedAt={data.meta.updated_at!} />}
+              <HourlyStrip steps={data.data.steps} now={now} />
               <ForecastDays days={data.data.days} steps={data.data.steps} today={todayArt(now)} />
             </>
           ))}
