@@ -28,6 +28,10 @@ export async function GET(req: Request): Promise<Response> {
 
   try {
     const result = await runCheck({ store, send, gather: () => gatherFloodInput(get, Date.now()) })
+    if ('skipped' in result) {
+      console.log('alertas: otro chequeo en curso, se omite')
+      return reply(200, result)
+    }
     console.log(`alertas: nivel ${result.previous} → ${result.level}, aviso ${result.alert ?? 'no'}, umbral ${result.threshold}, enviados ${result.sent}`)
     return reply(200, result)
   } catch (err) {

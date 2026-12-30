@@ -21,6 +21,9 @@ export interface PushStore {
   /** Último aviso de nivel enviado (null si nunca hubo) */
   getLevelState(): Promise<LevelState | null>
   setLevelState(state: LevelState): Promise<void>
+  /** Candado corto: dos programadores (GitHub y Vercel) no deben chequear a la vez y duplicar avisos */
+  lock(): Promise<boolean>
+  unlock(): Promise<void>
 }
 
 export type Send = (sub: Subscription, payload: string) => Promise<void>
@@ -50,13 +53,19 @@ function freshRiver(input: FloodInput, now: number) {
   return Number.isFinite(age) && age <= FLOOD.staleHours * 3600_000 ? current : null
 }
 
+type CheckDeps = { store: PushStore; gather: () => Promise<FloodInput>; send: Send; now?: number }
+
 /** Evalúa la crecida y el umbral propio de cada teléfono, avisa lo que corresponda y guarda el estado */
-export async function runCheck(deps: {
-  store: PushStore
-  gather: () => Promise<FloodInput>
-  send: Send
-  now?: number
-}): Promise<CheckResult> {
+export async function runCheck(deps: CheckDeps): Promise<CheckResult | { skipped: true }> {
+  if (!(await deps.store.lock())) return { skipped: true }
+  try {
+    return await check(deps)
+  } finally {
+    await deps.store.unlock()
+  }
+}
+
+async function check(deps: CheckDeps): Promise<CheckResult> {
   const { store, gather, send, now = Date.now() } = deps
   const input = await gather()
   const result = evaluateFlood(input)

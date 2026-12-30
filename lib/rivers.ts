@@ -69,6 +69,8 @@ export interface ChartPick {
   value: number
   low?: number
   high?: number
+  /** Solo lecturas: medido − previsto (línea central) a esa hora; ausente fuera del período del pronóstico */
+  diff?: number
 }
 
 export interface ForecastChart {
@@ -128,8 +130,25 @@ export function buildForecastChart(
     lines.push({ key: 'lowWater', value: levels.lowWater, y: y(levels.lowWater) })
   }
 
+  // Línea central del pronóstico interpolada a una hora; null fuera de su período
+  const mainAt = (t: number): number | null => {
+    for (let i = 0; i < pts.length; i++) {
+      const b = pts[i]
+      if (b.t === t) return b.main_m
+      if (b.t > t) {
+        if (i === 0) return null
+        const a = pts[i - 1]
+        return a.main_m + ((b.main_m - a.main_m) * (t - a.t)) / (b.t - a.t)
+      }
+    }
+    return null
+  }
+
   const picks: ChartPick[] = [
-    ...reads.map((r): ChartPick => ({ x: x(r.t), y: y(r.height_m), at: r.at, kind: 'real', value: r.height_m })),
+    ...reads.map((r): ChartPick => {
+      const expected = mainAt(r.t)
+      return { x: x(r.t), y: y(r.height_m), at: r.at, kind: 'real', value: r.height_m, ...(expected === null ? {} : { diff: r.height_m - expected }) }
+    }),
     ...pts.map((p): ChartPick => ({ x: x(p.t), y: y(p.main_m), at: p.at, kind: 'forecast', value: p.main_m, low: p.p05_m, high: p.p95_m })),
   ].sort((a, b) => a.x - b.x)
 

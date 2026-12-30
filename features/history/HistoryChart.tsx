@@ -1,3 +1,6 @@
+'use client'
+
+import { useEffect, useState, type PointerEvent } from 'react'
 import { formatDateTime, formatShortDate } from '@/lib/format'
 import { METRICS, RANGES, buildSeries, type HistoryRange, type MetricKey } from '@/lib/history'
 import type { HistoryPoint } from '@/lib/schemas'
@@ -15,6 +18,9 @@ const DAY_MS = 24 * HOUR_MS
 const COVERAGE_MIN = 0.9
 
 export function HistoryChart({ points, metric, range }: Props) {
+  const [picked, setPicked] = useState<number | null>(null)
+  // Otra métrica u otro período: el punto elegido ya no corresponde
+  useEffect(() => setPicked(null), [metric, range, points])
   const m = METRICS.find((x) => x.key === metric)!
   const r = RANGES.find((x) => x.key === range)!
   const series = buildSeries(points, metric, BOX)
@@ -30,11 +36,29 @@ export function HistoryChart({ points, metric, range }: Props) {
   ] as const
   const coverageHours = Math.round(span / HOUR_MS)
   const short = range !== '24h' && span < r.hours * HOUR_MS * COVERAGE_MIN
+  const point = picked === null ? null : (series.points[picked] ?? null)
+  const pick = (e: PointerEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = ((e.clientX - rect.left) / rect.width) * BOX.width
+    let best = 0
+    series.points.forEach((p, i) => {
+      if (Math.abs(p.x - x) < Math.abs(series.points[best].x - x)) best = i
+    })
+    if (series.points.length > 0) setPicked(best)
+  }
   const summary = `${m.label}, ${r.phrase}: mínimo ${m.format(series.min)}, máximo ${m.format(series.max)}, último ${m.format(series.last)}`
 
   return (
     <>
-      <svg className="chart" viewBox={`0 0 ${BOX.width} ${BOX.height}`} role="img" aria-label={summary}>
+      <svg
+        className="chart chart--touch"
+        viewBox={`0 0 ${BOX.width} ${BOX.height}`}
+        role="img"
+        aria-label={summary}
+        onPointerDown={pick}
+        onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons > 0 ? pick(e) : undefined)}
+        onPointerLeave={(e) => (e.pointerType === 'mouse' ? setPicked(null) : undefined)}
+      >
         {series.ticks.map((tick) => (
           <g key={tick.value}>
             <line className="chart__grid" x1={BOX.padLeft} x2={BOX.width - BOX.padRight} y1={tick.y} y2={tick.y} />
@@ -55,7 +79,22 @@ export function HistoryChart({ points, metric, range }: Props) {
             {fmtX(tick.t)}
           </text>
         ))}
+        {point && (
+          <g aria-hidden="true">
+            <line className="chart__cursor" x1={point.x} x2={point.x} y1={BOX.padTop} y2={BOX.height - BOX.padBottom} />
+            <circle className="chart__dot chart__pick" cx={point.x} cy={point.y} r={4.5} />
+          </g>
+        )}
       </svg>
+      <p className="chart__readout" aria-live="polite">
+        {point ? (
+          <>
+            <strong>{m.format(point.v)}</strong> · {formatDateTime(new Date(point.t).toISOString())}
+          </>
+        ) : (
+          <span className="muted">Tocá o deslizá sobre el gráfico para ver el valor en cada hora</span>
+        )}
+      </p>
       <p className="muted">
         Datos del {formatDateTime(new Date(series.t0).toISOString())} al {formatDateTime(new Date(series.t1).toISOString())} ·{' '}
         {series.count} {series.count === 1 ? 'punto' : 'puntos'}

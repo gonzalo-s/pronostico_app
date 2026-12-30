@@ -79,7 +79,7 @@ Cada teléfono elige en Ajustes qué avisos quiere (se guardan con su suscripci�
 
 Cada tipo de aviso tiene su ícono (`public/icons/notify-*.png` en color y `badge-*.png` monocromo para la barra de estado; se generan con `node scripts/make-notification-icons.mjs`).
 
-Un workflow de GitHub Actions (`.github/workflows/flood-alerts.yml`) llama cada 30 min a `GET /api/push/check` con `Authorization: Bearer <CRON_SECRET>`; ese endpoint evalúa con las mismas fuentes que la pantalla (`lib/server/floodCheck.ts`) y envía con Web Push (`lib/server/pushCheck.ts`). Las suscripciones, sus preferencias y el último aviso viven en Upstash Redis (`lib/server/pushStore.ts`, tope de 1000). Solo se aceptan suscripciones de los servicios de push de los navegadores (`lib/server/pushSubscription.ts`).
+Dos programadores llaman cada 30 min a `GET /api/push/check`: un workflow de GitHub Actions (`.github/workflows/flood-alerts.yml`, minutos 7 y 37) y, como respaldo, Vercel Schedules (`vercel.json`, minutos 22 y 52; beta, en Hobby con hasta 15 min de demora y 5000 corridas por mes). Un candado en Redis (`push:lock`) evita que dos chequeos simultáneos dupliquen avisos. El endpoint se llama con `Authorization: Bearer <CRON_SECRET>` (Vercel lo envía solo); ese endpoint evalúa con las mismas fuentes que la pantalla (`lib/server/floodCheck.ts`) y envía con Web Push (`lib/server/pushCheck.ts`). Las suscripciones, sus preferencias y el último aviso viven en Upstash Redis (`lib/server/pushStore.ts`, tope de 1000). Solo se aceptan suscripciones de los servicios de push de los navegadores (`lib/server/pushSubscription.ts`).
 
 Mientras falte configuración, la tarjeta de Ajustes no aparece y el workflow se omite.
 

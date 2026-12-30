@@ -8,6 +8,8 @@ const store = {
   setSide: vi.fn(async () => {}),
   getLevelState: vi.fn(async () => null),
   setLevelState: vi.fn(async () => {}),
+  lock: vi.fn(async () => true),
+  unlock: vi.fn(async () => {}),
 }
 let storeAvailable = true
 vi.mock('@/lib/server/pushStore', () => ({ redisStore: () => (storeAvailable ? store : null) }))

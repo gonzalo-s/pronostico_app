@@ -122,7 +122,7 @@ describe('RiverSection', () => {
       `Previsto 2,90 m (banda 2,68 m a 3,13 m) · ${formatDateTime(at(22))}`,
     )
     fireEvent.pointerDown(chart, { clientX: 0 })
-    expect(document.querySelector('.chart__readout')).toHaveTextContent(`Lectura 2,40 m · ${formatDateTime(at(10))}`)
+    expect(document.querySelector('.chart__readout')).toHaveTextContent(`Lectura 2,40 m (0,00 m vs. previsto) · ${formatDateTime(at(10))}`)
   })
 
   it('forecast 404: oculta la sección sin mostrar error', async () => {

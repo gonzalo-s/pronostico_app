@@ -6,6 +6,7 @@ import { subscriptionSchema } from './pushSubscription'
 
 const SUBS = 'push:subs' // hash: endpoint → { sub, prefs, side } (JSON)
 const LEVEL_STATE = 'push:levelState' // último aviso de nivel enviado (JSON)
+const LOCK = 'push:lock' // un chequeo a la vez
 const LEGACY_LEVEL = 'push:level' // formato anterior: solo el último nivel evaluado
 // Tope para no agotar el plan gratuito si alguien registra suscripciones en masa
 export const MAX_SUBSCRIPTIONS = 1000
@@ -82,6 +83,13 @@ export function redisStore(now: () => number = Date.now): PushStore | null {
     },
     async setLevelState(state) {
       await redis.set(LEVEL_STATE, JSON.stringify(state))
+    },
+    async lock() {
+      // Vence solo (2 min) por si un chequeo se corta sin liberar
+      return (await redis.set(LOCK, '1', { nx: true, ex: 120 })) === 'OK'
+    },
+    async unlock() {
+      await redis.del(LOCK)
     },
   }
 }

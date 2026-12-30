@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { HistoryScreen } from '@/features/history/HistoryScreen'
@@ -31,6 +31,19 @@ describe('HistoryScreen', () => {
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '24 h' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Temperatura' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('al tocar o deslizar sobre el gráfico muestra el valor y la hora del punto más cercano', async () => {
+    mockFetch({ stations: { body: stationsJson }, [key('24h')]: history([row(10, 12), row(14, 24), row(18, 20)]) })
+    renderWithProviders(<HistoryScreen />)
+    const chart = await screen.findByRole('img', { name: /Temperatura, últimas 24 horas/ })
+    expect(document.querySelector('.chart__readout')).toHaveTextContent('Tocá o deslizá sobre el gráfico')
+    chart.getBoundingClientRect = () => ({ left: 0, width: 340 }) as DOMRect
+    fireEvent.pointerDown(chart, { clientX: 340 })
+    expect(document.querySelector('.chart__readout')).toHaveTextContent(`20° · ${formatDateTime(row(18, 0).at)}`)
+    fireEvent.pointerMove(chart, { clientX: 0, buttons: 1 })
+    expect(document.querySelector('.chart__readout')).toHaveTextContent(`12° · ${formatDateTime(row(10, 0).at)}`)
+    expect(document.querySelector('.chart__cursor')).not.toBeNull()
   })
 
   it('muestra el rango real de datos y la cantidad de puntos', async () => {
