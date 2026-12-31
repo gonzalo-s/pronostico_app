@@ -23,8 +23,28 @@ export function TideChart({ readings, range }: Props) {
   const { rotated } = useChartFrame()
   const [svgRef, box] = useChartBox(BASE_BOX)
   const r = RANGES.find((x) => x.key === range)!
-  const series = buildSeries(readings, 'height_m', box, Y_TICKS)
-  if (!series) return <p className="muted">Sin lecturas de marea para este período</p>
+  const end = Date.now()
+  const start = end - r.hours * 3600_000
+  const maxGap = 3 * 3600_000
+  const rows = readings.filter((p) => Number.isFinite(Date.parse(p.at)) && Date.parse(p.at) >= start && Date.parse(p.at) <= end)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  const points = [{ at: new Date(start).toISOString(), height_m: null as number | null }]
+  let previous = start
+  let incomplete = false
+  for (const row of rows) {
+    const t = Date.parse(row.at)
+    if (t - previous > maxGap) {
+      incomplete = true
+      points.push({ at: new Date(previous + 1).toISOString(), height_m: null })
+    }
+    if (row.height_m === null) incomplete = true
+    points.push(row)
+    previous = t
+  }
+  if (end - previous > maxGap) incomplete = true
+  points.push({ at: new Date(end).toISOString(), height_m: null })
+  const series = buildSeries(points, 'height_m', box, Y_TICKS)
+  if (!series) return <p className="muted">No hay datos para este período</p>
 
   const span = series.t1 - series.t0
   const fmtX = (t: number) => (span <= 8 * DAY_MS ? formatDateTime : formatShortDate)(new Date(t).toISOString())
@@ -46,6 +66,7 @@ export function TideChart({ readings, range }: Props) {
 
   return (
     <>
+      {incomplete && <p className="muted">Historial incompleto: faltan lecturas en este período. Los espacios en el gráfico indican datos no disponibles.</p>}
       <svg
         ref={svgRef}
         className="chart chart--touch"
@@ -76,6 +97,9 @@ export function TideChart({ readings, range }: Props) {
         ))}
         {pieces.map((p, i) => (
           <line key={i} className={`chart__piece tide-l${p.level}`} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} />
+        ))}
+        {series.points.filter((p, i, all) => (i === 0 || all[i - 1].seg !== p.seg) && (i === all.length - 1 || all[i + 1].seg !== p.seg)).map((p) => (
+          <circle key={`${p.t}-${p.seg}`} className={`tide-l${levelOf(p.v)}`} cx={p.x} cy={p.y} r={2.5} />
         ))}
         {xs.map((tick) => (
           <text key={tick.x} className="chart__tick" x={tick.x} y={box.height - 6} textAnchor={tick.anchor}>

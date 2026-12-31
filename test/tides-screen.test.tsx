@@ -1,6 +1,9 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+beforeEach(() => vi.setSystemTime(new Date('2026-11-02T19:00:00Z')))
+afterEach(() => vi.useRealTimers())
 import { TidesScreen } from '@/features/tides/TidesScreen'
 import { formatDateTime } from '@/lib/format'
 import { mockFetch, mockPortrait, renderWithProviders } from './helpers'
@@ -137,10 +140,19 @@ describe('TidesScreen', () => {
     expect(rows[0]).toHaveTextContent(`Bajamar0,50 m${formatDateTime('2026-11-02T21:00:00.000Z')}`)
   })
 
+  it('muestra huecos sin unir lecturas distantes y avisa cobertura incompleta', async () => {
+    mockFetch(routes({ 'tides/stations/2/heights?range=24h': heights([reading(10, 0.4), reading(11, 0.5), reading(18, 1.2)]) }))
+    renderWithProviders(<TidesScreen />)
+    const chart = await screen.findByRole('img', { name: /Altura de marea/ })
+    expect(screen.getByText(/Historial incompleto/)).toBeInTheDocument()
+    expect(chart.querySelectorAll('.chart__piece')).toHaveLength(1)
+    expect(chart.querySelectorAll('circle')).toHaveLength(1)
+  })
+
   it('sin lecturas: mensaje claro', async () => {
     mockFetch(routes({ 'tides/stations/2/heights?range=24h': heights([reading(10, null)]) }))
     renderWithProviders(<TidesScreen />)
-    expect(await screen.findByText('Sin lecturas de marea para este período')).toBeInTheDocument()
+    expect(await screen.findByText('No hay datos para este período')).toBeInTheDocument()
   })
 
   it('error del servicio en las alturas: aviso con reintento', async () => {
